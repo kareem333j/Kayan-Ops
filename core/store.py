@@ -32,31 +32,37 @@ class Store:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         with self.connect() as db:
-            db.executescript('''
-            CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
-            CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY, name TEXT NOT NULL,
-              owner_id TEXT REFERENCES organizations(id));
-            CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases TEXT NOT NULL DEFAULT '[]');
-            CREATE TABLE IF NOT EXISTS assignments(id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id),
-              party_id TEXT REFERENCES parties(id), label TEXT NOT NULL, active_from TEXT NOT NULL, ended TEXT);
-            CREATE TABLE IF NOT EXISTS weeks(start TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS week_rows(id TEXT PRIMARY KEY, week TEXT NOT NULL REFERENCES weeks(start),
-              assignment_id TEXT NOT NULL REFERENCES assignments(id), site_id TEXT NOT NULL REFERENCES sites(id),
-              owner TEXT, site TEXT NOT NULL, label TEXT NOT NULL, position INTEGER NOT NULL,
-              UNIQUE(week,assignment_id));
-            CREATE TABLE IF NOT EXISTS entries(row_id TEXT NOT NULL REFERENCES week_rows(id) ON DELETE CASCADE,
-              day TEXT NOT NULL, qty INTEGER CHECK(qty IS NULL OR (typeof(qty)='integer' AND qty>=0 AND qty<=1000000)),
-              PRIMARY KEY(row_id,day));
-            CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
-              action TEXT NOT NULL, detail TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS imports(hash TEXT PRIMARY KEY, at TEXT NOT NULL, week TEXT NOT NULL);
-            ''')
-            db.execute("INSERT OR IGNORE INTO meta VALUES('revision','0')")
-            db.execute("INSERT OR IGNORE INTO meta VALUES('database_id',?)", (uid(),))
-            initialize_fleet(db)
-            initialize_work(db)
-            initialize_auth(db)
+            already_ready = False
+            if self.is_postgres:
+                already_ready = db.execute(
+                    "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users'"
+                ).fetchone() is not None
+            if not already_ready:
+                db.executescript('''
+                CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS organizations(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                  owner_id TEXT REFERENCES organizations(id));
+                CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases TEXT NOT NULL DEFAULT '[]');
+                CREATE TABLE IF NOT EXISTS assignments(id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id),
+                  party_id TEXT REFERENCES parties(id), label TEXT NOT NULL, active_from TEXT NOT NULL, ended TEXT);
+                CREATE TABLE IF NOT EXISTS weeks(start TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS week_rows(id TEXT PRIMARY KEY, week TEXT NOT NULL REFERENCES weeks(start),
+                  assignment_id TEXT NOT NULL REFERENCES assignments(id), site_id TEXT NOT NULL REFERENCES sites(id),
+                  owner TEXT, site TEXT NOT NULL, label TEXT NOT NULL, position INTEGER NOT NULL,
+                  UNIQUE(week,assignment_id));
+                CREATE TABLE IF NOT EXISTS entries(row_id TEXT NOT NULL REFERENCES week_rows(id) ON DELETE CASCADE,
+                  day TEXT NOT NULL, qty INTEGER CHECK(qty IS NULL OR (typeof(qty)='integer' AND qty>=0 AND qty<=1000000)),
+                  PRIMARY KEY(row_id,day));
+                CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
+                  action TEXT NOT NULL, detail TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS imports(hash TEXT PRIMARY KEY, at TEXT NOT NULL, week TEXT NOT NULL);
+                ''')
+                db.execute("INSERT OR IGNORE INTO meta VALUES('revision','0')")
+                db.execute("INSERT OR IGNORE INTO meta VALUES('database_id',?)", (uid(),))
+                initialize_fleet(db)
+                initialize_work(db)
+                initialize_auth(db)
 
     @contextmanager
     def connect(self):
@@ -106,16 +112,23 @@ class Store:
     def snapshot(self, day):
         start = self.ensure_week(day)
         with self.lock, self.connect() as db:
+            days_list = [d.isoformat() for d in week_days(date.fromisoformat(start))]
+            entries_by_row = {}
+            for e in db.execute(
+                'SELECT e.row_id, e.day, e.qty FROM entries e JOIN week_rows w ON w.id=e.row_id WHERE w.week=?',
+                (start,),
+            ):
+                entries_by_row.setdefault(e['row_id'], {})[e['day']] = e['qty']
             rows = []
             for r in db.execute('''SELECT w.*,a.party_id,a.ended,p.name AS party,p.aliases FROM week_rows w
                 JOIN assignments a ON a.id=w.assignment_id LEFT JOIN parties p ON p.id=a.party_id
                 WHERE week=? ORDER BY position,w.rowid''', (start,)):
                 item = dict(r)
                 item['aliases'] = json.loads(item['aliases'] or '[]')
-                values = dict(db.execute('SELECT day,qty FROM entries WHERE row_id=?', (r['id'],)))
-                item['values'] = [values.get(d.isoformat()) for d in week_days(date.fromisoformat(start))]
+                values = entries_by_row.get(r['id'], {})
+                item['values'] = [values.get(d) for d in days_list]
                 rows.append(item)
-            return {'week': start, 'days': [d.isoformat() for d in week_days(date.fromisoformat(start))],
+            return {'week': start, 'days': days_list,
                     'rows': rows, 'revision': int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()[0]),
                     'database_id': db.execute("SELECT value FROM meta WHERE key='database_id'").fetchone()[0],
                     'weeks': [r[0] for r in db.execute('SELECT start FROM weeks ORDER BY start DESC')],
@@ -526,12 +539,10 @@ class Store:
                             col_list = ','.join(cols)
                             placeholders = ','.join('?' for _ in cols)
                             order_by = ' ORDER BY rowid' if tbl in ('sites', 'assignments', 'week_rows', 'work_options') else ''
-                            for r in candidate.execute(f'SELECT {col_list} FROM {tbl}{order_by}'):
-                                dest.execute(f'INSERT INTO {tbl}({col_list}) VALUES({placeholders})', tuple(r[c] for c in cols))
+                            batch = [tuple(r[c] for c in cols) for r in candidate.execute(f'SELECT {col_list} FROM {tbl}{order_by}')]
+                            if batch:
+                                dest.executemany(f'INSERT INTO {tbl}({col_list}) VALUES({placeholders})', batch)
                         dest.execute("SELECT setval(pg_get_serial_sequence('audit', 'id'), COALESCE((SELECT MAX(id) FROM audit), 1))")
-                        initialize_fleet(dest)
-                        initialize_work(dest)
-                        initialize_auth(dest)
                         dest.execute("UPDATE meta SET value=? WHERE key='revision'", (str(max(previous_revision, restored_revision)),))
                 with self.mutation() as db:
                     self.audit(db, 'استعادة نسخة احتياطية', {'file': source.name})

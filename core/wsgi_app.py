@@ -91,13 +91,13 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         return store.is_postgres or _env_truthy('VERCEL') or _env_truthy('KAYAN_REQUIRE_AUTH')
 
     def build_response(start_response, data, content_type='application/json; charset=utf-8',
-                       status=200, filename=None, extra_headers=None):
+                       status=200, filename=None, extra_headers=None, cache_control='no-store'):
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False).encode('utf-8')
         headers = [
             ('Content-Type', content_type),
             ('Content-Length', str(len(data))),
-            ('Cache-Control', 'no-store'),
+            ('Cache-Control', cache_control),
             ('X-Content-Type-Options', 'nosniff'),
             ('Content-Security-Policy',
              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
@@ -182,8 +182,9 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 file_path = ROOT / 'web' / name
                 if not file_path.is_file():
                     return build_response(start_response, {'error': 'غير موجود'}, status=404)
+                cc = 'no-store' if path == '/' else 'public, max-age=86400'
                 return build_response(start_response, file_path.read_bytes(),
-                                      mimetypes.guess_type(name)[0] or 'text/plain')
+                                      mimetypes.guess_type(name)[0] or 'text/plain', cache_control=cc)
 
             if method == 'GET' and path.startswith('/assets/'):
                 rel = path[len('/assets/'):].lstrip('/')
@@ -192,7 +193,8 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 if not str(target).startswith(str(assets_root)) or not target.is_file():
                     return build_response(start_response, {'error': 'غير موجود'}, status=404)
                 return build_response(start_response, target.read_bytes(),
-                                      mimetypes.guess_type(target.name)[0] or 'application/octet-stream')
+                                      mimetypes.guess_type(target.name)[0] or 'application/octet-stream',
+                                      cache_control='public, max-age=604800')
 
             # --- Auth endpoints ---
             if method == 'GET' and path == '/api/auth/me':

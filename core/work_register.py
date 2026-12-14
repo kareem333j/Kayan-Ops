@@ -40,8 +40,11 @@ def initialize(db):
 def snapshot(store):
     with store.lock, store.connect() as db:
         columns=[dict(r) for r in db.execute('SELECT * FROM work_columns ORDER BY position')]
+        opts_by_col={}
+        for opt in db.execute('SELECT column_id,value,completed FROM work_options ORDER BY rowid'):
+            opts_by_col.setdefault(opt['column_id'],[]).append({'value':opt['value'],'completed':opt['completed']})
         for c in columns:
-            c['options']=[dict(r) for r in db.execute('SELECT value,completed FROM work_options WHERE column_id=? ORDER BY rowid',(c['id'],))]
+            c['options']=opts_by_col.get(c['id'],[])
         completed={r['value'] for c in columns if c['id']=='status' for r in c['options'] if r['completed']}
         tasks=[dict(r) for r in db.execute('SELECT * FROM work_tasks ORDER BY position,id')]
         for r in tasks:

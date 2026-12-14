@@ -175,6 +175,14 @@ class PgConnection:
         cur.execute(translated, tuple(params) if params else ())
         return PgCursor(cur)
 
+    def executemany(self, sql, seq_of_params):
+        rows = list(seq_of_params)
+        if not rows:
+            return
+        translated = translate_sql_for_postgres(sql)
+        cur = self._conn.cursor()
+        cur.executemany(translated, [tuple(p) for p in rows])
+
     def executescript(self, script):
         translated = _translate_ddl_for_postgres(script)
         for stmt in _split_statements(translated):
