@@ -183,7 +183,7 @@ def mutate(store,data):
         elif action=='view':
             name=clean(data.get('name'),80)
             if not name or not isinstance(data.get('settings'),dict):raise ValueError('اسم العرض وإعداداته مطلوبان')
-            db.execute('INSERT OR REPLACE INTO work_views VALUES(?,?,?)',(ident,name,json.dumps(data['settings'],ensure_ascii=False)))
+            db.execute('INSERT INTO work_views(id,name,settings) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,settings=excluded.settings',(ident,name,json.dumps(data['settings'],ensure_ascii=False)))
         elif action=='view_delete':db.execute('DELETE FROM work_views WHERE id=?',(ident,))
         elif action=='import_reference':
             source=Path(__file__).with_name('work_reference.json')

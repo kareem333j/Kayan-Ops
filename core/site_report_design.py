@@ -41,12 +41,15 @@ FOOTER_H  = 22       # height of the footer bar
 
 # ── Arabic helpers ───────────────────────────────────────────────────────────
 def _register_fonts():
+    fonts_dir = Path(__file__).resolve().parent.parent / 'assets' / 'fonts'
     candidates_r = [
+        fonts_dir / 'Dubai-Regular.ttf',
         Path('C:/Windows/Fonts/DUBAI-REGULAR.TTF'),
         Path('C:/Windows/Fonts/tahoma.ttf'),
         Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
     ]
     candidates_b = [
+        fonts_dir / 'Dubai-Bold.ttf',
         Path('C:/Windows/Fonts/DUBAI-BOLD.TTF'),
         Path('C:/Windows/Fonts/tahomabd.ttf'),
         Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),

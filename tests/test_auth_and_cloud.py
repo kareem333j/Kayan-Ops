@@ -121,6 +121,39 @@ class CloudAndAuthTests(unittest.TestCase):
 
                 st, _, _ = call('GET', '/api/state', cookie=cookie_val)
                 self.assertEqual(st, 200)
+
+                # 8. Test work_exports HTML & XLSX via wsgi_app and ReportLab site report PDF
+                st, _, wsnap0 = call('GET', '/api/works', cookie=cookie_val)
+                self.assertEqual(st, 200)
+                st, _, wadd = call('POST', '/api/works', {'action': 'save', 'revision': wsnap0['revision'], 'cells': {'description': 'مهمة تجريبية'}}, cookie=cookie_val, csrf=csrf)
+                self.assertEqual(st, 200)
+                st, _, wsnap = call('GET', '/api/works', cookie=cookie_val)
+                self.assertEqual(st, 200)
+
+                env_html = {}
+                setup_testing_defaults(env_html)
+                env_html['REQUEST_METHOD'] = 'POST'
+                env_html['PATH_INFO'] = '/api/works/export/html'
+                works_payload = json.dumps({
+                    'revision': wsnap['revision'],
+                    'ids': [wadd['id']],
+                    'columns': ['description'],
+                    'orientation': 'landscape',
+                    'paper': 'A4',
+                    'printed': '2026-12-14',
+                }).encode()
+                env_html['wsgi.input'] = io.BytesIO(works_payload)
+                env_html['CONTENT_LENGTH'] = str(len(works_payload))
+                env_html['HTTP_COOKIE'] = f'kayan_session={cookie_val}'
+                env_html['HTTP_X_KAYAN_TOKEN'] = csrf
+                res_status = []
+                html_out = b''.join(app(env_html, lambda s, h: res_status.append(int(s.split()[0]))))
+                self.assertEqual(res_status[0], 200)
+                self.assertIn(b'<table', html_out)
+
+                from core.site_report_design import generate_site_report_pdf
+                pdf_out = generate_site_report_pdf({'site_name': 'موقع تجريبي', 'date': '2026-12-14', 'details': 'أعمال خرسانة', 'images': []})
+                self.assertTrue(pdf_out.startswith(b'%PDF'))
             finally:
                 if prev_auth is None:
                     os.environ.pop('KAYAN_REQUIRE_AUTH', None)

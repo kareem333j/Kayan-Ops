@@ -39,17 +39,6 @@ def _env_truthy(name):
     return os.environ.get(name, '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 
-def _render_site_report_html(data):
-    from core.site_report_design import render_report_html
-    return render_report_html(
-        site_name=data.get('site_name', ''),
-        report_date=data.get('date', date.today().isoformat()),
-        details=data.get('details', ''),
-        images=data.get('images', []),
-        root_dir=ROOT,
-    )
-
-
 def _find_postgres_dsn():
     for key in ('DATABASE_URL', 'POSTGRES_URL', 'STORAGE_DATABASE_URL', 'STORAGE_POSTGRES_URL', 'POSTGRES_PRISMA_URL'):
         val = os.environ.get(key, '').strip()
@@ -412,54 +401,45 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     finally:
                         target.unlink(missing_ok=True)
 
-                if path == '/api/works/export/html':
+                if path.startswith('/api/works/export/'):
+                    fmt = path.rsplit('/', 1)[1]
+                    if fmt not in ('xlsx', 'pdf', 'html'):
+                        raise ValueError('صيغة غير مدعومة')
                     denied = check_access(environ, user, 'works:export', write=True)
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     data = json.loads(read_body(environ).decode('utf-8'))
-                    return build_response(start_response, {
-                        'html': work_exports.build_html(
-                            work_register.snapshot(store),
-                            data.get('row_ids'), data.get('column_ids'), data.get('title'),
+                    report = work_register.report(store, data)
+                    if fmt == 'html':
+                        return build_response(start_response, work_exports.html(report), 'text/html; charset=utf-8')
+                    if fmt == 'xlsx':
+                        return build_response(
+                            start_response, work_exports.xlsx(report),
+                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            filename=f'جدول-الأعمال-{report["printed"]}.xlsx',
                         )
-                    })
-
-                if path == '/api/works/export/pdf':
-                    denied = check_access(environ, user, 'works:export', write=True)
-                    if denied:
-                        return build_response(start_response, {'error': denied[1]}, status=denied[0])
-                    data = json.loads(read_body(environ).decode('utf-8'))
-                    snap = work_register.snapshot(store)
                     try:
-                        pdf_bytes = work_exports.pdf(snap, data.get('row_ids'), data.get('column_ids'), data.get('title'))
-                        return build_response(start_response, pdf_bytes, 'application/pdf',
-                                              filename=f'جدول-الأعمال-{date.today()}.pdf')
+                        return build_response(
+                            start_response, work_exports.pdf(report), 'application/pdf',
+                            filename=f'جدول-الأعمال-{report["printed"]}.pdf',
+                        )
                     except ImportError:
-                        html_doc = work_exports.build_html(snap, data.get('row_ids'), data.get('column_ids'), data.get('title'))
-                        return build_response(start_response, html_doc.encode('utf-8'),
-                                              'text/html; charset=utf-8',
-                                              extra_headers=[('X-Kayan-Print-Fallback', '1')])
-
-                if path == '/api/works/export/xlsx':
-                    denied = check_access(environ, user, 'works:export', write=True)
-                    if denied:
-                        return build_response(start_response, {'error': denied[1]}, status=denied[0])
-                    data = json.loads(read_body(environ).decode('utf-8'))
-                    xlsx_bytes = work_exports.xlsx(
-                        work_register.snapshot(store),
-                        data.get('row_ids'), data.get('column_ids'), data.get('title'),
-                    )
-                    return build_response(
-                        start_response, xlsx_bytes,
-                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        filename=f'جدول-الأعمال-{date.today()}.xlsx',
-                    )
+                        return build_response(
+                            start_response, work_exports.html(report), 'text/html; charset=utf-8',
+                            extra_headers=[('X-Kayan-Print-Fallback', '1')],
+                        )
 
                 if path == '/api/export/site-report':
                     denied = check_access(environ, user, 'reports:create', write=True)
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     data = json.loads(read_body(environ).decode('utf-8'))
+                    images = data.get('images', [])
+                    if not isinstance(images, list) or len(images) > 6:
+                        raise ValueError('يسمح بإرفاق 6 صور كحد أقصى')
+                    if any(not isinstance(image, str) or not image.startswith('data:image/') for image in images):
+                        raise ValueError('إحدى الصور المرفقة غير صالحة')
+                    fname = f'تقرير-موقع-{data.get("site_name", "بدون-اسم")}-{data.get("date", date.today().isoformat())}.pdf'
                     try:
                         from playwright.sync_api import sync_playwright
                         report_id = auth.temp_put(store, 'report', data)
@@ -467,22 +447,24 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                         scheme = 'https' if is_https else 'http'
                         url = f'{scheme}://{host}/report-template.html?id={report_id}'
                         with sync_playwright() as p:
-                            browser = p.chromium.launch()
-                            page = browser.new_page()
-                            page.goto(url, wait_until='networkidle')
-                            page.wait_for_timeout(400)
-                            pdf_bytes = page.pdf(format='A4', print_background=True,
-                                                 margin={'top': '0', 'bottom': '0', 'left': '0', 'right': '0'})
+                            browser = p.chromium.launch(headless=True)
+                            page = browser.new_page(viewport={'width': 794, 'height': 1123, 'device_scale_factor': 1})
+                            page.goto(url, wait_until='domcontentloaded', timeout=30000)
+                            page.wait_for_function('window.REPORT_READY === true', timeout=15000)
+                            page.evaluate('document.fonts.ready')
+                            pdf_bytes = page.pdf(
+                                format='A4',
+                                print_background=True,
+                                prefer_css_page_size=True,
+                                margin={'top': '0', 'right': '0', 'bottom': '0', 'left': '0'},
+                                page_ranges='1',
+                            )
                             browser.close()
-                        return build_response(
-                            start_response, pdf_bytes, 'application/pdf',
-                            filename=f'تقرير-موقع-{data.get("site_name", "بدون-اسم")}-{data.get("date", date.today().isoformat())}.pdf',
-                        )
+                        return build_response(start_response, pdf_bytes, 'application/pdf', filename=fname)
                     except ImportError:
-                        html_doc = _render_site_report_html(data)
-                        return build_response(start_response, html_doc.encode('utf-8'),
-                                              'text/html; charset=utf-8',
-                                              extra_headers=[('X-Kayan-Print-Fallback', '1')])
+                        from core.site_report_design import generate_site_report_pdf
+                        pdf_bytes = generate_site_report_pdf(data)
+                        return build_response(start_response, pdf_bytes, 'application/pdf', filename=fname)
 
                 perm_map = {
                     '/api/save': 'sites:write',
@@ -515,9 +497,9 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     store.commit_import(plan, bool(data.get('overwrite')))
                     return build_response(start_response, {'ok': True})
                 if path == '/api/fleet':
-                    return build_response(start_response, fleet.mutate(store, data))
+                    return build_response(start_response, {'ok': True, 'id': fleet.mutate(store, data)})
                 if path == '/api/works':
-                    return build_response(start_response, work_register.mutate(store, data))
+                    return build_response(start_response, {'ok': True, 'id': work_register.mutate(store, data)})
                 if path == '/api/works/import/commit':
                     return build_response(start_response, work_register.import_commit(store, data))
                 if path == '/api/backup':
