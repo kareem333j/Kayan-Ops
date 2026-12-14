@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 STATUS_TEXT = {
     200: '200 OK',
+    302: '302 Found',
     400: '400 Bad Request',
     401: '401 Unauthorized',
     403: '403 Forbidden',
@@ -30,8 +31,8 @@ STATUS_TEXT = {
 }
 
 STATIC_WEB = {
-    '/', '/app.js', '/auth.js', '/fleet.js', '/works.js', '/works.css',
-    '/site-reports.js', '/style.css', '/favicon.svg', '/report-template.html',
+    '/app.js', '/auth.js', '/fleet.js', '/works.js', '/works.css',
+    '/site-reports.js', '/style.css', '/favicon.svg',
 }
 
 
@@ -79,11 +80,11 @@ def static_response(environ, start_response):
     path = environ.get('PATH_INFO', '/') or '/'
     # --- Static files ---
     if method == 'GET' and path in STATIC_WEB:
-        name = 'index.html' if path == '/' else path[1:]
+        name = path[1:]
         file_path = ROOT / 'web' / name
         if not file_path.is_file():
             return build_response(start_response, {'error': 'غير موجود'}, status=404)
-        cc = 'no-store' if path == '/' else 'public, max-age=86400'
+        cc = 'public, max-age=86400'
         return build_response(start_response, file_path.read_bytes(),
                               mimetypes.guess_type(name)[0] or 'text/plain', cache_control=cc)
 
@@ -160,6 +161,11 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         return auth.resolve_session(store, tok, request=environ)
 
     def check_access(environ, user, perm=None, write=False, page=None):
+        section = (perm or '').partition(':')[0]
+        if section in ('sites', 'works', 'fleet'):
+            page = section
+        elif section == 'reports':
+            page = 'site_reports'
         auth_required = require_auth_mode()
         settings = environ.get('kayan.settings') or auth.get_system_settings(store)
         is_admin = bool(user and user.get('role_id') == 'admin')
@@ -213,10 +219,28 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
             user = current_user(environ)
             csrf_token = user['csrf_token'] if user else local_csrf_token
 
+            if method == 'GET' and path == '/report-template.html':
+                denied = check_access(environ, user, 'reports:create')
+                if denied:
+                    if require_auth_mode() and not user:
+                        return build_response(start_response, b'', status=302,
+                                              extra_headers=[('Location', '/login')])
+                    return build_response(start_response, denied[1].encode('utf8'),
+                                          'text/plain; charset=utf-8', status=denied[0])
+                return build_response(start_response, (ROOT / 'web/report-template.html').read_bytes(),
+                                      'text/html; charset=utf-8')
+
             # --- Auth endpoints ---
-            if method == 'GET' and path == '/api/auth/me':
+            if method == 'GET' and path in ('/', '/login', '/api/auth/me'):
+                signed_in = bool(user) or not require_auth_mode()
+                if path == '/login' and not signed_in:
+                    return build_response(start_response, (ROOT / 'web/login.html').read_bytes(),
+                                          'text/html; charset=utf-8')
+                if (path == '/' and not signed_in) or (path == '/login' and signed_in):
+                    return build_response(start_response, b'', status=302,
+                                          extra_headers=[('Location', '/' if signed_in else '/login')])
                 settings = environ.get('kayan.settings') or auth.get_system_settings(store)
-                return build_response(start_response, {
+                session = {
                     'authenticated': bool(user),
                     'require_auth': require_auth_mode(),
                     'user': user,
@@ -230,7 +254,13 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                         'hidden_pages': auth.get_hidden_pages(settings, user),
                         'hidden_page_message': settings['hidden_page_message'],
                     },
-                })
+                }
+                if path == '/':
+                    html = (ROOT / 'web/index.html').read_text(encoding='utf8')
+                    payload = json.dumps(session, ensure_ascii=False).replace('<', '\\u003c')
+                    html = html.replace('<!--session-->', f'<script id="kayanSession" type="application/json">{payload}</script>')
+                    return build_response(start_response, html.encode('utf8'), 'text/html; charset=utf-8')
+                return build_response(start_response, session)
 
             if method == 'POST' and path == '/api/auth/login':
                 body = json.loads(read_body(environ).decode('utf-8') or '{}')
@@ -313,6 +343,14 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     return build_response(start_response, store.history())
+
+                if path == '/api/report-sites':
+                    denied = check_access(environ, user, 'reports:create')
+                    if denied:
+                        return build_response(start_response, {'error': denied[1]}, status=denied[0])
+                    with store.reader() as db:
+                        sites = [dict(row) for row in db.execute('SELECT id,name FROM sites ORDER BY name')]
+                    return build_response(start_response, {'sites': sites, 'token': csrf_token})
 
                 if path == '/api/report-data':
                     denied = check_access(environ, user, 'reports:create')
@@ -452,6 +490,12 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                         raise ValueError('إحدى الصور المرفقة غير صالحة')
                     fname = f'تقرير-موقع-{data.get("site_name", "بدون-اسم")}-{data.get("date", date.today().isoformat())}.pdf'
                     try:
+                        # Server-side rendering has no browser session. Use the authenticated
+                        # request's report data directly instead of forwarding a session cookie.
+                        if require_auth_mode():
+                            from core.site_report_design import generate_site_report_pdf
+                            return build_response(start_response, generate_site_report_pdf(data),
+                                                  'application/pdf', filename=fname)
                         from playwright.sync_api import sync_playwright
                         report_id = auth.temp_put(store, 'report', data)
                         host = environ.get('HTTP_HOST', '127.0.0.1:8765')

@@ -150,11 +150,17 @@ def compute_permissions(role_perms, extra_perms, denied_perms):
     role_set = set(role_perms or [])
     extra_set = set(extra_perms or [])
     denied_set = set(denied_perms or [])
-    if '*' in role_set or '*' in extra_set:
-        if not denied_set:
-            return ['*']
-        return sorted((set(PERMISSIONS.keys()) | extra_set) - denied_set)
-    return sorted((role_set | extra_set) - denied_set)
+    # '*' in the deny list opts out of all inherited role grants.
+    if '*' in denied_set:
+        role_set = set()
+    if '*' in role_set and not denied_set:
+        return ['*']
+    inherited = set(PERMISSIONS) if '*' in role_set else role_set
+    effective = ((inherited | extra_set) & set(PERMISSIONS)) - denied_set
+    for section in ('sites', 'works', 'fleet'):
+        if section + ':read' not in effective:
+            effective = {p for p in effective if not p.startswith(section + ':')}
+    return sorted(effective)
 
 
 def has_permission(user, perm):
@@ -295,6 +301,11 @@ def save_user(store, data, actor=None):
     active = 1 if data.get('active', True) else 0
     extra = [p for p in (data.get('extra_permissions') or []) if p in PERMISSIONS]
     denied = [p for p in (data.get('denied_permissions') or []) if p in PERMISSIONS]
+
+    if data.get('only_selected') is True:
+        denied = ['*']
+        if actor and actor.get('id') == user_id and 'users:manage' not in extra:
+            raise ValueError('لا يمكنك سحب صلاحية إدارة المستخدمين من حسابك')
 
     if not username or len(username) > 80:
         raise ValueError('اسم المستخدم مطلوب وبحد أقصى 80 حرفًا')

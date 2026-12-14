@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل الدخول | كيان</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css?v=13">
+</head>
+<body class="login-page">
+<form class="auth-card" id="authLoginForm">
+                <div class="auth-card-brand">
+                    <img src="/assets/logo_white.svg" alt="كيان" class="auth-card-logo">
+                    <p>نظام إدارة قوة المواقع والمعدات</p>
+                </div>
+                <div class="auth-card-body">
+                    <h2>تسجيل الدخول</h2>
+                    <div class="field">
+                        <label for="authUser">اسم المستخدم</label>
+                        <input id="authUser" name="username" autocomplete="username" required autofocus>
+                    </div>
+                    <div class="field">
+                        <label for="authPass">كلمة المرور</label>
+                        <input id="authPass" name="password" type="password" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-error" id="authLoginError" role="alert"></div>
+                    <button type="submit" class="button primary auth-submit-btn" id="authLoginBtn">دخول إلى النظام</button>
+                </div>
+            </form>
+<script>
+document.getElementById('authLoginForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('authLoginBtn');
+            const err = document.getElementById('authLoginError');
+            btn.disabled = true;
+            err.textContent = '';
+            try {
+                const fd = new FormData(e.target);
+                const r = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: fd.get('username'),
+                        password: fd.get('password'),
+                    }),
+                });
+                const res = await r.json();
+                if (!r.ok) throw new Error(res.error || 'تعذر تسجيل الدخول');
+                location.replace('/' + location.hash);
+            } catch (ex) {
+                err.textContent = ex.message;
+                btn.disabled = false;
+            }
+        };
+
+</script>
+</body></html>

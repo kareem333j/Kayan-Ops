@@ -298,9 +298,30 @@ window.createWorkChoices = ({options,manage}) => {
  renderedRows=rows;
  renderedCols=cols;
  updateBatchCount(shown.length);
+ if(panel.classList.contains('view-only')){
+  for(const field of grid.querySelectorAll('.work-cell')){
+   field.readOnly=true;
+   field.removeAttribute('data-work-choice');
+  }
+ }
  sizeCells(resize);updateSave();}
  function updateSave(){byId('workSaveState').textContent=saving?'جارٍ الحفظ…':drafts.size?`${drafts.size} صف به تعديلات لم تحفظ`:'كل التغييرات محفوظة';byId('workSave').disabled=saving||!drafts.size;byId('workDiscard').disabled=saving||!drafts.size;byId('workSelected').textContent=`${selected.size} عمل محدد`;panel.querySelector('.work-selection').hidden=!selected.size&&!drafts.size;for(const id of ['workSelected','workBulk','workArchiveRows','workRestoreRows','workDeleteRows'])byId(id).hidden=!selected.size;panel.querySelector('.work-save-group').hidden=!drafts.size;const count=Object.values(filters).filter(Boolean).length+['workCompletion','workFrom','workTo'].filter(id=>byId(id).value).length+(byId('workArchive').value!=='active'?1:0);byId('workFilterToggle').textContent='الفلاتر والترتيب'+(count?` (${count})`:'');}
- async function refresh(){try{data=await api('/api/works');loaded=true;order=[...order.filter(k=>data.columns.some(c=>c.id===k)),...data.columns.map(c=>c.id).filter(k=>!order.includes(k))];for(const id of ['workSort','workSort2']){const v=byId(id).value;setHTML(byId(id),'<option value="">الترتيب اليدوي</option>'+data.columns.map(c=>`<option value="${c.id}">${e(c.label)}</option>`).join(''));byId(id).value=v;}setHTML(byId('workViews'),'<option value="">اختر عرضًا…</option>'+data.views.map(v=>`<option value="${v.id}">${e(v.name)}</option>`).join(''));drawFilters();draw();}catch(err){toast(err.message,true);throw err;}}
+ async function refresh(){
+  workGrid.setAttribute('aria-busy','true');
+  if(!loaded)workGrid.innerHTML='<div class="work-load-state" role="status">جارٍ تحميل جدول الأعمال…</div>';
+  try{
+   data=await api('/api/works');
+   workGrid.querySelector('.work-load-state')?.remove();
+   order=[...order.filter(k=>data.columns.some(c=>c.id===k)),...data.columns.map(c=>c.id).filter(k=>!order.includes(k))];for(const id of ['workSort','workSort2']){const v=byId(id).value;setHTML(byId(id),'<option value="">الترتيب اليدوي</option>'+data.columns.map(c=>`<option value="${c.id}">${e(c.label)}</option>`).join(''));byId(id).value=v;}setHTML(byId('workViews'),'<option value="">اختر عرضًا…</option>'+data.views.map(v=>`<option value="${v.id}">${e(v.name)}</option>`).join(''));drawFilters();draw();
+   loaded=true;
+  }catch(err){
+   if(loaded){toast(err.message,true);throw err;}
+   workGrid.innerHTML='<div class="work-load-state" role="alert">تعذر تحميل جدول الأعمال<button type="button" class="button secondary">إعادة المحاولة</button></div>';
+   workGrid.querySelector('button').onclick=refresh;
+  }finally{
+   workGrid.removeAttribute('aria-busy');
+  }
+ }
  async function write(payload){const response=await fetch('/api/works',{method:'POST',headers:{'Content-Type':'application/json','X-Kayan-Token':data.token},body:JSON.stringify({...payload,revision:data.revision})});const result=await response.json();if(!response.ok)throw Error(result.error);data.revision++;return result;}
  async function save(){if(saving)return false;saving=true;panel.inert=true;updateSave();try{if(drafts.size){await write({action:'save_many',changes:[...drafts].map(([id,cells])=>({id,cells}))});drafts.clear();}await refresh();toast('تم حفظ الأعمال');return true;}catch(err){toast(err.message+' — تعديلاتك ما زالت في الخلايا. انسخها قبل تحديث الصفحة عند وجود تعارض.',true);return false;}finally{saving=false;panel.inert=false;updateSave();}}
  async function ready(){if(saving)return false;if(drafts.size)return await save();return true;}

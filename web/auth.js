@@ -1,66 +1,92 @@
 'use strict';
 (() => {
-    let authState = { authenticated: false, require_auth: false, user: null, system_settings: null };
+    let authState = { authenticated: false, require_auth: true, user: null, system_settings: null };
     let usersCache = null;
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
 
-    // --- Global Loading Indicator ---
-    let activeRequests = 0;
-    let pillTimer = null;
-    const origFetch = window.fetch.bind(window);
-
-    function ensureLoader() {
-        let bar = document.getElementById('kayanLoadBar');
-        let pill = document.getElementById('kayanLoadPill');
-        if (!bar && document.body) {
-            bar = document.createElement('div');
-            bar.id = 'kayanLoadBar';
-            bar.className = 'kayan-load-bar';
-            bar.hidden = true;
-            document.body.appendChild(bar);
-        }
-        if (!pill && document.body) {
-            pill = document.createElement('div');
-            pill.id = 'kayanLoadPill';
-            pill.className = 'kayan-load-pill';
-            pill.hidden = true;
-            pill.innerHTML = '<span class="kayan-spinner" aria-hidden="true"></span><span>جارٍ تحميل البيانات…</span>';
-            document.body.appendChild(pill);
-        }
-        return { bar, pill };
-    }
-
-    function updateLoader(delta) {
-        activeRequests = Math.max(0, activeRequests + delta);
-        const { bar, pill } = ensureLoader();
-        if (!bar || !pill) return;
-        if (activeRequests > 0) {
-            bar.hidden = false;
-            if (!pillTimer) {
-                pillTimer = setTimeout(() => {
-                    if (activeRequests > 0) pill.hidden = false;
-                }, 150);
+    // A modal dialog makes the background inert, including open editing forms.
+    const loader = document.createElement('dialog');
+    loader.id = 'kayanLoading';
+    loader.setAttribute('aria-labelledby', 'kayanLoadTitle');
+    loader.innerHTML = `
+        <div class="load-emblem" aria-hidden="true"><img src="/favicon.svg" alt=""></div>
+        <strong id="kayanLoadTitle" role="status"></strong>
+        <div class="load-track" aria-hidden="true"></div>`;
+    document.body.append(loader);
+    loader.addEventListener('cancel', event => event.preventDefault());
+    window.addEventListener('keydown', event => {
+        if (loader.open) {
+            event.stopImmediatePropagation();
+            if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) {
+                event.preventDefault();
             }
-        } else {
-            bar.hidden = true;
-            pill.hidden = true;
-            clearTimeout(pillTimer);
-            pillTimer = null;
+        }
+    }, true);
+
+    const labels = {
+        '/api/state': 'جارٍ تحميل قوة المواقع والمعدات',
+        '/api/works': 'جارٍ تحميل جدول الأعمال',
+        '/api/fleet': 'جارٍ تحميل بيانات السيارات',
+        '/api/history': 'جارٍ تحميل سجل التعديلات',
+        '/api/auth/me': 'جارٍ تجهيز مساحة العمل',
+        '/api/auth/login': 'جارٍ تسجيل الدخول',
+        '/api/auth/logout': 'جارٍ تسجيل الخروج'
+    };
+    const active = new Map();
+    const title = loader.querySelector('strong');
+    let closing;
+    function updateLoader() {
+        cancelAnimationFrame(closing);
+        if (active.size) {
+            const messages = [...active.values()];
+            title.textContent = messages.reverse().find(m => m !== labels['/api/auth/me']) || messages[0];
+            if (!loader.open) loader.showModal();
+            return;
+        }
+        // Let JSON callbacks and synchronous rendering finish before unlocking.
+        closing = requestAnimationFrame(() => {
+            if (!active.size) loader.close();
+        });
+    }
+
+    async function loading(message, action) {
+        const key = Symbol();
+        active.set(key, message);
+        updateLoader();
+        try {
+            return await action();
+        } finally {
+            active.delete(key);
+            updateLoader();
         }
     }
 
-    window.fetch = async function (...args) {
-        const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
-        const track = url.includes('/api/');
-        if (track) updateLoader(1);
-        try {
-            return await origFetch(...args);
-        } finally {
-            if (track) updateLoader(-1);
-        }
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (input, options = {}) => {
+        const url = new URL(input.url || input, location.href);
+        const path = url.pathname;
+        if (url.origin !== location.origin || !path.startsWith('/api/')) return origFetch(input, options);
+        const method = (options.method || input.method || 'GET').toUpperCase();
+        const message = path.includes('/export') || path === '/api/pdf' ? 'جارٍ تجهيز التقرير'
+            : method !== 'GET' && !path.startsWith('/api/auth/') ? 'جارٍ تنفيذ العملية'
+            : labels[path] || 'جارٍ تحميل البيانات';
+        return loading(message, async () => {
+            const signal = options.signal || input.signal || AbortSignal.timeout(90000);
+            const response = await origFetch(input, {...options, signal});
+            if (response.status === 401 && authState.require_auth) {
+                document.body.classList.add('auth-pending');
+                location.replace('/login' + location.hash);
+            }
+            // Headers can arrive well before the body. Track consumption without copying it.
+            for (const name of ['json', 'text', 'blob', 'arrayBuffer']) {
+                const read = response[name].bind(response);
+                response[name] = () => loading(message, read);
+            }
+            return response;
+        });
     };
 
     function hasPerm(perm) {
@@ -132,26 +158,14 @@
         toggle('rangeExport', canExport);
         toggle('excel', canExport);
         toggle('pdf', canExport);
-
-        // If default page ('sites') is hidden for this user, show hidden-page message or switch to first visible tab.
-        if (hiddenPages.has('sites')) {
-            const firstVisible = ['navWorks', 'navFleet', 'navSiteReports'].find((id) => {
-                const btn = document.getElementById(id);
-                return btn && !btn.hidden;
-            });
-            if (firstVisible) {
-                setTimeout(() => document.getElementById(firstVisible)?.click(), 50);
-            } else {
-                showHiddenPageNotice(ss.hidden_page_message || 'هذه الصفحة غير متاحة لحسابك حاليًا.');
-            }
+        const editWorks = hasPerm('works:write') && (!ss.read_only_mode || isAdmin);
+        for (const id of ['workAdd','workImport','workOptions','workColumns','workSaveView','workDeleteView','workKeepOrder']) {
+            toggle(id, editWorks);
         }
-        renderBanners();
-    }
+        document.getElementById('worksPanel').classList.toggle('view-only', !editWorks);
+        toggle('workPrint', hasPerm('works:export') && (ss.allow_exports !== false || isAdmin));
 
-    function showHiddenPageNotice(message) {
-        const main = document.querySelector('main');
-        if (!main) return;
-        main.innerHTML = `<div class="workspace" style="margin:40px auto;max-width:560px;padding:32px;text-align:center"><h2>صفحة غير متاحة</h2><p class="hint" style="font-size:1rem">${esc(message)}</p></div>`;
+        renderBanners();
     }
 
     function showMaintenanceOverlay(message) {
@@ -175,7 +189,8 @@
         document.body.appendChild(overlay);
         document.getElementById('maintLogoutBtn').onclick = async () => {
             await fetch('/api/auth/logout', { method: 'POST' });
-            location.reload();
+            sessionStorage.removeItem('previewReportData');
+            location.replace('/login');
         };
     }
 
@@ -202,60 +217,8 @@
         `;
         document.getElementById('authLogoutBtn').onclick = async () => {
             await fetch('/api/auth/logout', { method: 'POST' });
-            location.reload();
-        };
-    }
-
-    function showLoginOverlay() {
-        if (document.getElementById('authOverlay')) return;
-        const overlay = document.createElement('div');
-        overlay.id = 'authOverlay';
-        overlay.className = 'auth-overlay';
-        overlay.innerHTML = `
-            <form class="auth-card" id="authLoginForm">
-                <div class="auth-card-brand">
-                    <img src="/assets/logo_white.svg" alt="كيان" class="auth-card-logo">
-                    <p>نظام إدارة قوة المواقع والمعدات</p>
-                </div>
-                <div class="auth-card-body">
-                    <h2>تسجيل الدخول</h2>
-                    <div class="field">
-                        <label for="authUser">اسم المستخدم</label>
-                        <input id="authUser" name="username" autocomplete="username" required autofocus>
-                    </div>
-                    <div class="field">
-                        <label for="authPass">كلمة المرور</label>
-                        <input id="authPass" name="password" type="password" autocomplete="current-password" required>
-                    </div>
-                    <div class="form-error" id="authLoginError" role="alert"></div>
-                    <button type="submit" class="button primary auth-submit-btn" id="authLoginBtn">دخول إلى النظام</button>
-                </div>
-            </form>
-        `;
-        document.body.appendChild(overlay);
-        document.getElementById('authLoginForm').onsubmit = async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('authLoginBtn');
-            const err = document.getElementById('authLoginError');
-            btn.disabled = true;
-            err.textContent = '';
-            try {
-                const fd = new FormData(e.target);
-                const r = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        username: fd.get('username'),
-                        password: fd.get('password'),
-                    }),
-                });
-                const res = await r.json();
-                if (!r.ok) throw new Error(res.error || 'تعذر تسجيل الدخول');
-                location.reload();
-            } catch (ex) {
-                err.textContent = ex.message;
-                btn.disabled = false;
-            }
+            sessionStorage.removeItem('previewReportData');
+            location.replace('/login');
         };
     }
 
@@ -440,6 +403,7 @@
         const catalog = Object.entries(usersCache.permissions_catalog);
         const extraSet = new Set(u?.extra_permissions || []);
         const deniedSet = new Set(u?.denied_permissions || []);
+        const onlySelected = deniedSet.has('*');
         const permRows = catalog.map(([k, label]) => `
             <div class="auth-perm-row">
                 <span>${esc(label)}</span>
@@ -459,6 +423,11 @@
                 </div>
                 <details class="auth-perm-details">
                     <summary>تخصيص صلاحيات إضافية أو مستثناة لهذا المستخدم</summary>
+                    <div class="permission-mode">
+                        <label class="checkline"><input type="checkbox" name="only_selected" ${onlySelected ? 'checked' : ''}> السماح بالمحدد فقط</label>
+                        <p class="hint">عند التفعيل يتجاهل النظام صلاحيات الدور ويمنح المستخدم ما تحدده فقط. عند إيقافه تُضاف الاختيارات إلى صلاحيات الدور ويكون المنع له الأولوية.</p>
+                        <button type="button" class="button secondary" id="onlyWorks">عرض جدول الأعمال فقط</button>
+                    </div>
                     <div class="auth-perm-grid">${permRows}</div>
                 </details>
                 <div class="form-error" id="authUserError" role="alert"></div>
@@ -470,6 +439,24 @@
         `);
         const form = document.getElementById('authUserForm');
         if (u) form.elements.role_id.value = u.role_id;
+        else if (usersCache.roles.some(r => r.id === 'viewer')) form.elements.role_id.value = 'viewer';
+        const only = form.elements.only_selected;
+        function syncMode() {
+            for (const [key] of catalog) {
+                const grant = form.elements['extra_' + key];
+                const deny = form.elements['denied_' + key];
+                deny.closest('label').hidden = only.checked;
+                deny.disabled = only.checked;
+                grant.closest('label').lastChild.textContent = only.checked ? ' سماح' : ' منح إضافي';
+            }
+        }
+        only.onchange = syncMode;
+        document.getElementById('onlyWorks').onclick = () => {
+            only.checked = true;
+            for (const [key] of catalog) form.elements['extra_' + key].checked = key === 'works:read';
+            syncMode();
+        };
+        syncMode();
         document.getElementById('authUserBack').onclick = () => loadUsersModal();
         form.onsubmit = async (e) => {
             e.preventDefault();
@@ -494,6 +481,7 @@
                         password: fd.get('password'),
                         role_id: fd.get('role_id'),
                         active: !!fd.get('active'),
+                        only_selected: only.checked,
                         extra_permissions: extra,
                         denied_permissions: denied,
                     }),
@@ -565,11 +553,25 @@
     }
 
     async function initAuth() {
-        ensureLoader();
         try {
-            const r = await fetch('/api/auth/me');
-            if (r.ok) authState = await r.json();
-        } catch (_) {}
+            const session = document.getElementById('kayanSession');
+            if (session) {
+                authState = JSON.parse(session.textContent);
+                session.remove();
+            } else {
+                const r = await fetch('/api/auth/me');
+                if (!r.ok) throw new Error();
+                authState = await r.json();
+            }
+            if (typeof authState.require_auth !== 'boolean') throw new Error();
+        } catch (_) {
+            const error = document.createElement('section');
+            error.id = 'accessNotice';
+            error.innerHTML = '<h2>تعذر التحقق من الجلسة</h2><button class="button primary">إعادة المحاولة</button>';
+            error.querySelector('button').onclick = () => location.reload();
+            document.body.append(error);
+            return;
+        }
 
         const navHistory = document.getElementById('navHistory');
         if (navHistory && !document.getElementById('navUsers')) {
@@ -585,7 +587,7 @@
         renderUserBar();
         const ss = authState.system_settings || {};
         if (authState.require_auth && !authState.authenticated) {
-            showLoginOverlay();
+            location.replace('/login' + location.hash);
             return;
         }
         if (ss.maintenance_mode && authState.user && authState.user.role_id !== 'admin') {
@@ -593,8 +595,13 @@
             return;
         }
         applyPermissionsToUI();
+        startNavigation();
+        document.body.classList.remove('auth-pending');
     }
 
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && authState.require_auth) location.reload();
+    });
     window.KayanAuth = { hasPerm, getState: () => authState };
     document.addEventListener('DOMContentLoaded', initAuth);
 })();

@@ -24,6 +24,46 @@ class CloudAndAuthTests(unittest.TestCase):
         q = translate_sql_for_postgres('SELECT 1 FROM sites WHERE name=? AND owner_id IS ?')
         self.assertIn('owner_id IS NOT DISTINCT FROM %s', q)
 
+    def test_restricted_routes_and_role_overrides(self):
+        from unittest.mock import patch
+        with TemporaryDirectory() as temp, patch.dict(os.environ, {'KAYAN_REQUIRE_AUTH': '1'}):
+            app = create_wsgi_app(temp)
+            store = Store(Path(temp) / 'kayan.sqlite3')
+
+            def get(path, token=''):
+                result = {}
+                def capture(status, headers):
+                    result.update(status=int(status.split()[0]), headers=dict(headers))
+                body = b''.join(app({'PATH_INFO': path, 'HTTP_COOKIE': 'kayan_session=' + token}, capture))
+                return result['status'], result['headers'], body
+
+            status, headers, body = get('/')
+            self.assertEqual((status, headers['Location'], body), (302, '/login', b''))
+            login = get('/login')[2]
+            self.assertIn(b'authLoginForm', login)
+            self.assertNotIn(b'navWork', login)
+            self.assertEqual(get('/api/works')[0], 401)
+            self.assertEqual(get('/report-template.html')[0], 302)
+            profile = dict(username='limited', password='testpass', display_name='Limited',
+                           role_id='manager', only_selected=True, extra_permissions=['works:read'])
+            saved = auth.save_user(store, profile)
+            token, user = auth.login(store, 'limited', 'testpass')
+            self.assertEqual(user['permissions'], ['works:read'])
+            self.assertEqual(get('/api/works', token)[0], 200)
+            self.assertEqual(get('/login', token)[0], 302)
+            for path in ('/api/state', '/api/fleet', '/api/history', '/api/export/pdf',
+                         '/api/report-sites', '/report-template.html', '/api/auth/users'):
+                self.assertEqual(get(path, token)[0], 403, path)
+
+            # The same session must pick up changed permissions on the next request.
+            auth.save_user(store, dict(profile, id=saved['id'], only_selected=False,
+                                       denied_permissions=['sites:read']))
+            self.assertEqual(get('/api/fleet', token)[0], 200)
+            self.assertEqual(get('/api/export/pdf', token)[0], 403)
+            self.assertNotIn('sites:write', auth.resolve_session(store, token)['permissions'])
+            auth.save_system_settings(store, {'hidden_pages_by_role': {'manager': ['fleet']}})
+            self.assertEqual(get('/api/fleet/export/pdf', token)[0], 403)
+
     def test_rbac_auth_and_wsgi_enforcement(self):
         with TemporaryDirectory() as temp:
             prev_auth = os.environ.get('KAYAN_REQUIRE_AUTH')

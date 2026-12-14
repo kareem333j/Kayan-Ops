@@ -6,6 +6,7 @@
     const siteReportsPanel = document.getElementById('siteReportsPanel');
     const siteSelect = document.getElementById('reportSiteName');
     
+    let reportToken;
     // Switch to Site Reports Tab
     navSiteReports.onclick = async () => {
         document.querySelectorAll('.sidebar .nav').forEach(n => n.classList.remove('active'));
@@ -22,9 +23,14 @@
             document.getElementById('reportDate').value = dateStr;
         }
 
-        if (!state) await openSites();
-        if (typeof state !== 'undefined' && state.sites) {
-            siteSelect.innerHTML = '<option value="">اختر الموقع...</option>' + state.sites.map(s => `<option value="${s.name || s.id}">${s.name || s.id}</option>`).join('');
+        try {
+            const source = state || (window.KayanAuth.getState().require_auth
+                ? await api('/api/report-sites') : (await openSites(), state));
+            reportToken = source.token;
+            siteSelect.replaceChildren(new Option('اختر الموقع...', ''));
+            for (const site of source.sites) siteSelect.add(new Option(site.name, site.name));
+        } catch (error) {
+            toast(error.message, true);
         }
     };
 
@@ -162,7 +168,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Kayan-Token': (typeof state !== 'undefined' ? state.token : '') || ''
+                    'X-Kayan-Token': reportToken || state?.token || ''
                 },
                 body: JSON.stringify(data)
             });

@@ -150,7 +150,7 @@ async function save(){
  try{await api('/api/save',{day:state.day,changes:[...pending].map(([id,value])=>({id,value})),revision:state.revision});await load(state.day);toast('تم حفظ أعداد اليوم');}
  catch(e){toast(e.message,true);}finally{busy=false;updatePending();}
 }
-async function upload(file,path){const r=await fetch(path,{method:'POST',headers:{'X-Kayan-Token':state.token},body:file});const result=await r.json();if(!r.ok)throw new Error(result.error);return result;}
+async function upload(file,path){const r=await fetch(path,{method:'POST',headers:{'X-Kayan-Token':state?.token||window.KayanAuth.getState().user?.csrf_token||''},body:file});const result=await r.json();if(!r.ok)throw new Error(result.error);return result;}
 async function importFile(file){
  try{
   toast('جارٍ قراءة الملف ومقارنته بالبيانات…');const p=await upload(file,'/api/import/preview');
@@ -162,7 +162,7 @@ async function importFile(file){
 }
 async function download(url,post=false){
  if(pending.size){toast('احفظ التعديلات قبل التصدير أو النسخ الاحتياطي.',true);return;}
- try{const response=await fetch(url,post?{method:'POST',headers:{'X-Kayan-Token':state.token,'Content-Type':'application/json'},body:'{}'}:{});if(!response.ok)throw new Error((await response.json()).error);const blob=await response.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);const disposition=response.headers.get('Content-Disposition')||'',unicodeName=disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];a.download=unicodeName?decodeURIComponent(unicodeName):disposition.match(/filename="([^"]+)"/)?.[1]||'kayan-export';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('تم تجهيز الملف للتنزيل');return true;}catch(e){toast(e.message,true);return false;}
+ try{const response=await fetch(url,post?{method:'POST',headers:{'X-Kayan-Token':state?.token||window.KayanAuth.getState().user?.csrf_token||'','Content-Type':'application/json'},body:'{}'}:{});if(!response.ok)throw new Error((await response.json()).error);const blob=await response.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);const disposition=response.headers.get('Content-Disposition')||'',unicodeName=disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];a.download=unicodeName?decodeURIComponent(unicodeName):disposition.match(/filename="([^"]+)"/)?.[1]||'kayan-export';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('تم تجهيز الملف للتنزيل');return true;}catch(e){toast(e.message,true);return false;}
 }
 function exportFile(fmt){const params=new URLSearchParams({day:state.day});if($('site').value)params.set('site',$('site').value);if($('owner').value)params.set('owner',$('owner').value);download('/api/export/'+fmt+'?'+params);}
 function orderSite(siteId){
@@ -285,19 +285,40 @@ function localToday(){
  const two=n=>String(n).padStart(2,'0');
  return `${now.getFullYear()}-${two(now.getMonth()+1)}-${two(now.getDate())}`;
 }
-// Fleet and works have their own data and CSRF tokens.
-if(!['#fleet','#works','#site-reports'].includes(location.hash))openSites();
-document.addEventListener('DOMContentLoaded',async()=>{
+function startNavigation(){
  const routes={navWork:'#sites',navWorks:'#works',navFleet:'#fleet',navSiteReports:'#site-reports'};
- const requested=Object.keys(routes).find(id=>routes[id]===location.hash);
- let navigated=false;
- document.querySelector('.sidebar').addEventListener('click',event=>{
+ const sidebar=document.querySelector('.sidebar');
+ const notice=document.createElement('section');
+ notice.id='accessNotice';
+ notice.hidden=true;
+ notice.setAttribute('role','alert');
+ notice.innerHTML='<h2>ليس لديك صلاحية للوصول إلى هذه الصفحة</h2><p>اختر صفحة متاحة من القائمة أو تواصل مع مدير النظام.</p>';
+ document.body.append(notice);
+ function deny(){
+  notice.hidden=false;
+  document.body.classList.add('access-denied');
+ }
+ sidebar.addEventListener('click',event=>{
+  const button=event.target.closest('button.nav');
+  if(button?.hidden){
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   deny();
+  }
+ },true);
+ sidebar.addEventListener('click',event=>{
   const button=event.target.closest('button');
-  // A blocked navigation (unsaved edits) must not change the reload destination.
   if(!button||!routes[button.id]||!button.classList.contains('active')||event.defaultPrevented)return;
-  navigated=true;
+  notice.hidden=true;
+  document.body.classList.remove('access-denied');
   history.replaceState(null,'',location.pathname+location.search+routes[button.id]);
  });
-
- if(requested&&!navigated&&requested!=='navWork')document.getElementById(requested)?.click();
-});
+ function route(){
+  const ids=Object.keys(routes);
+  const id=location.hash ? ids.find(key=>routes[key]===location.hash) : ids.find(key=>!$(key).hidden);
+  if(!id||$(id).hidden)return deny();
+  $(id).click();
+ }
+ window.addEventListener('hashchange',route);
+ route();
+}

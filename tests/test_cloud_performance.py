@@ -11,7 +11,7 @@ from core.wsgi_app import create_wsgi_app
 class CloudPerformanceTests(TestCase):
     def test_cold_static_requests_do_not_initialize_database(self):
         with patch.object(index, '_CACHED_APP', None), patch.object(index, 'create_wsgi_app') as init:
-            for path in ('/', '/app.js', '/style.css', '/assets/company-logo.png'):
+            for path in ('/app.js', '/style.css', '/assets/company-logo.png'):
                 statuses = []
                 body = index.app({'PATH_INFO': path, 'HTTP_COOKIE': 'kayan_session=test'},
                                  lambda status, headers: statuses.append(status))
