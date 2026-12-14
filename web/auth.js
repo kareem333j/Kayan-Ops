@@ -624,6 +624,31 @@
         }
     }
 
+    function setupMobileMenu() {
+        const sidebar = document.querySelector('.sidebar');
+        const menu = document.getElementById('mobileMenu');
+        const bar = document.getElementById('mobileBar');
+        const open = document.getElementById('openMenu');
+        const compact = matchMedia('(max-width: 960px)');
+        function syncLayout() {
+            if (menu.open) menu.close();
+            bar.hidden = !compact.matches;
+            if (compact.matches) menu.append(sidebar);
+            else menu.after(sidebar);
+        }
+        open.onclick = () => {
+            menu.showModal();
+            open.setAttribute('aria-expanded', 'true');
+        };
+        menu.onclose = () => open.setAttribute('aria-expanded', 'false');
+        menu.onclick = event => { if (event.target === menu) menu.close(); };
+        sidebar.addEventListener('click', event => {
+            if (menu.open && event.target.closest('button')) menu.close();
+        }, true);
+        compact.addEventListener('change', syncLayout);
+        syncLayout();
+    }
+
     async function initAuth() {
         try {
             const session = document.getElementById('kayanSession');
@@ -667,6 +692,7 @@
             return;
         }
         applyPermissionsToUI();
+        setupMobileMenu();
         startNavigation();
         if (authState.require_auth) {
             window.addEventListener('focus', checkSession);

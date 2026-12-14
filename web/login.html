@@ -5,34 +5,67 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>تسجيل الدخول | كيان</title>
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=14">
 </head>
 <body class="login-page">
-<form class="auth-card" id="authLoginForm">
-                <div class="auth-card-brand">
-                    <img src="/assets/logo_white.svg" alt="كيان" class="auth-card-logo">
-                    <p>نظام إدارة قوة المواقع والمعدات</p>
-                </div>
-                <div class="auth-card-body">
-                    <h2>تسجيل الدخول</h2>
-                    <div class="field">
-                        <label for="authUser">اسم المستخدم</label>
-                        <input id="authUser" name="username" autocomplete="username" required autofocus>
-                    </div>
-                    <div class="field">
-                        <label for="authPass">كلمة المرور</label>
-                        <input id="authPass" name="password" type="password" autocomplete="current-password" required>
-                    </div>
-                    <div class="form-error" id="authLoginError" role="alert"></div>
-                    <button type="submit" class="button primary auth-submit-btn" id="authLoginBtn">دخول إلى النظام</button>
-                </div>
-            </form>
+<div class="login-shell">
+  <section class="login-brand">
+    <img src="/assets/logo_white.svg" alt="كيان جروب">
+    <div><span dir="ltr">KAYAN OPERATIONS</span>
+    <h1>منصة إدارة العمليات</h1>
+    <p>المواقع والمعدات وجدول الأعمال في مكان واحد.</p></div>
+    <svg class="skyline" viewBox="0 0 480 260" fill="none" aria-hidden="true">
+      <defs>
+        <pattern id="windows" width="14" height="16" patternUnits="userSpaceOnUse"><path d="M3 4h7v8H3z" fill="#72b8ba" opacity=".28"/></pattern>
+        <pattern id="steel" width="22" height="12" patternUnits="userSpaceOnUse"><path d="M0 12 11 0l11 12" stroke="#91caca"/></pattern>
+      </defs>
+      <circle cx="125" cy="152" r="63" fill="#f37b3b"/>
+      <path fill="#255965" d="M0 155h42v37h28v-53h47v67h82v-82h42v44h63v-21h100v-25h50v44h26v94H0z"/>
+      <path fill="#123d4d" d="M0 202h60v-28h62v57h61v-79h41v42h35v-14h100v-27h52v-45h69v152H0z"/>
+      <path fill="url(#windows)" d="M60 174h62v75H60zM183 152h41v98h-41zM411 108h69v146h-69z"/>
+      <g stroke="#9bd5d0" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M302 235V43l9-34 9 34v192m-18-192L104 48l207-39 77 39M302 63l18 18-18 18 18 18-18 18 18 18-18 18 18 18-18 18 18 18"/>
+        <path fill="url(#steel)" d="M82 48h318v12H82z"/>
+        <path d="M138 60v48m8-48v48m-14 0h20l-10 13zM142 121v7m-6 1a6 6 0 1 0 6-6"/>
+        <path fill="#e4ab72" d="M362 60h34v17h-34zM282 61h20v20h-20z"/>
+      </g>
+      <path stroke="#092b39" stroke-width="8" d="M-6 236h200m44-59h188m-188 29h188m-188 29h188m-173-78v103m38-103v103m38-103v103m38-103v103m38-103v103"/>
+      <path fill="#092b39" d="M0 237h100v-30h55v42h252v-51h73v62H0z"/>
+    </svg>
+  </section>
+  <form id="authLoginForm">
+    <h2>تسجيل الدخول</h2>
+    <p>أدخل بيانات حسابك للوصول إلى مساحة العمل.</p>
+    <label for="authUser">اسم المستخدم</label>
+    <div class="login-input">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
+      <input id="authUser" name="username" autocomplete="username" placeholder="أدخل اسم المستخدم" required>
+    </div>
+    <label for="authPass">كلمة المرور</label>
+    <div class="login-input">
+      <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></svg>
+      <input id="authPass" name="password" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور" required>
+      <button type="button" id="revealPass" aria-label="إظهار كلمة المرور" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg></button>
+    </div>
+    <div class="form-error" id="authLoginError" role="alert"></div>
+    <button type="submit" id="authLoginBtn"><span>تسجيل الدخول</span><svg viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg></button>
+  </form>
+</div>
 <script>
+const reveal = document.getElementById('revealPass');
+reveal.onclick = () => {
+    const pass = document.getElementById('authPass');
+    const visible = pass.type === 'password';
+    pass.type = visible ? 'text' : 'password';
+    reveal.setAttribute('aria-pressed', String(visible));
+};
+
 document.getElementById('authLoginForm').onsubmit = async (e) => {
             e.preventDefault();
             const btn = document.getElementById('authLoginBtn');
             const err = document.getElementById('authLoginError');
             btn.disabled = true;
+            btn.firstElementChild.textContent = 'جارٍ تسجيل الدخول…';
             err.textContent = '';
             try {
                 const fd = new FormData(e.target);
@@ -50,6 +83,7 @@ document.getElementById('authLoginForm').onsubmit = async (e) => {
             } catch (ex) {
                 err.textContent = ex.message;
                 btn.disabled = false;
+                btn.firstElementChild.textContent = 'تسجيل الدخول';
             }
         };
 

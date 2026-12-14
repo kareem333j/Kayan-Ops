@@ -1,12 +1,19 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كيان | قوة المواقع والمعدات</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=13">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كيان | قوة المواقع والمعدات</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=14">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&amp;display=swap" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
-<script src="/auth.js?v=5" defer></script><script src="/app.js?v=5" defer></script><script src="/fleet.js?v=3" defer></script><script src="/site-reports.js?v=5" defer></script></head>
+<script src="/auth.js?v=6" defer></script><script src="/app.js?v=6" defer></script><script src="/fleet.js?v=3" defer></script><script src="/site-reports.js?v=5" defer></script></head>
 <body class="auth-pending">
 <!--session-->
 <link rel="stylesheet" href="/works.css?v=10"><script src="/works.js?v=14" defer></script>
+<header id="mobileBar" hidden>
+  <button type="button" aria-label="فتح قائمة التنقل" aria-controls="mobileMenu" aria-expanded="false" id="openMenu"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M3 12h18M3 19h12"/></svg></button>
+  <strong id="mobileTitle"></strong>
+  <img src="/assets/logo_white.svg" alt="كيان">
+</header>
+<dialog id="mobileMenu" aria-label="قائمة التنقل"></dialog>
 <aside class="sidebar">
+  <button type="button" id="closeMenu" aria-label="إغلاق القائمة">×</button>
   <div class="brand">
     <img src="/assets/logo_white.svg" alt="كيان" class="brand-logo">
     <small class="brand-sub">إدارة قوة المواقع والمعدات</small>

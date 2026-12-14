@@ -295,6 +295,7 @@ function startNavigation(){
  notice.innerHTML='<h2>ليس لديك صلاحية للوصول إلى هذه الصفحة</h2><p>اختر صفحة متاحة من القائمة أو تواصل مع مدير النظام.</p>';
  document.body.append(notice);
  function deny(){
+  $('mobileTitle').textContent='غير مصرح بالدخول';
   notice.hidden=false;
   document.body.classList.add('access-denied');
  }
@@ -309,6 +310,7 @@ function startNavigation(){
  sidebar.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button||!routes[button.id]||!button.classList.contains('active')||event.defaultPrevented)return;
+  $('mobileTitle').textContent=button.textContent.trim();
   notice.hidden=true;
   document.body.classList.remove('access-denied');
   history.replaceState(null,'',location.pathname+location.search+routes[button.id]);
