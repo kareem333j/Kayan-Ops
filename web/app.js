@@ -380,6 +380,7 @@ function startNavigation(){
   if(!button||!routes[button.id]||!button.classList.contains('active')||event.defaultPrevented)return;
   const home=button.id==='navHome';
   $('homePanel').hidden=!home;
+  $('sitesPanel').hidden=button.id!=='navWork' || $('navWork').hidden;
   document.body.classList.toggle('home-mode',home);
   for(const id of Object.keys(routes))$(id).classList.toggle('active',id===button.id);
   window.scrollTo(0,0);

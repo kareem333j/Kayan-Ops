@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كيان | قوة المواقع والمعدات</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=15">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كيان | الرئيسية</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=16">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&amp;display=swap" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
-<script src="/auth.js?v=6" defer></script><script src="/app.js?v=7" defer></script><script src="/fleet.js?v=3" defer></script><script src="/site-reports.js?v=5" defer></script></head>
+<script src="/auth.js?v=6" defer></script><script src="/app.js?v=8" defer></script><script src="/fleet.js?v=3" defer></script><script src="/site-reports.js?v=5" defer></script></head>
 <body class="auth-pending">
 <!--session-->
 <link rel="stylesheet" href="/works.css?v=10"><script src="/works.js?v=14" defer></script>
@@ -41,12 +41,14 @@
   </header>
   <div id="homeServices"></div>
 </section>
+<section id="sitesPanel" hidden>
 <header class="topbar"><span>متابعة التنفيذ <span class="divider">/</span> قوة المواقع</span><span class="save-state" id="saveState">جارٍ التحميل…</span></header>
 <section class="page-heading"><div><p class="eyebrow">التسجيل اليومي</p><h1>قوة المواقع والمعدات</h1><p id="weekLabel">العمالة والمقاولون والمعدات في سجل واحد</p></div><div class="heading-actions"><button class="button primary" id="siteExport">تصدير موقع ↓</button><button class="button secondary" id="rangeExport">تصدير نطاق ↓</button><button class="button secondary" id="excel">تصدير Excel ↓</button><button class="button secondary" id="pdf">تصدير PDF ↓</button></div></section>
 <section class="period-panel"><div class="date-control"><label for="date">تاريخ التسجيل</label><input type="date" id="date"></div><div class="days" id="days"></div><button class="button secondary" id="newWeek">الأسبوع التالي ←</button></section>
 <section class="metrics"><article><span>إجمالي اليوم المختار</span><strong id="todayTotal">—</strong><small>مجموع أعداد الصفوف المعروضة</small></article><article><span>إجمالي الأسبوع حتى اليوم</span><strong id="weekTotal">—</strong><small>مجموع الأعداد اليومية</small></article><article><span>اكتمل تسجيل اليوم</span><strong id="completion">—</strong><small id="missing">من الصفوف المعروضة</small></article><article><span>المواقع المعروضة</span><strong id="siteCount">—</strong><small>الجهة اختيارية لكل موقع</small></article></section>
 <section class="workspace"><div class="workspace-top"><div class="tabs" role="tablist" aria-label="طريقة العرض"><button class="tab selected" id="dailyTab" role="tab" aria-selected="true">إدخال اليوم</button><button class="tab" id="weeklyTab" role="tab" aria-selected="false">عرض الأسبوع</button></div><button class="button primary" id="addRow">＋ إضافة صف</button></div><div class="filters"><div class="search"><span>⌕</span><input id="search" type="search" placeholder="ابحث بالاسم، اسم الشهرة أو التخصص…" aria-label="البحث بالاسم أو الشهرة"></div><select id="owner" aria-label="فلتر الجهة"><option value="">كل الجهات</option></select><select id="site" aria-label="فلتر الموقع"><option value="">كل المواقع</option></select></div><p class="keyboard-hint" id="keyboardHint">تنقل سريع: Enter أو Tab للصف التالي · Shift + Enter أو Shift + Tab للسابق · ↑ ↓ للتنقل · Ctrl + Home / End لأول وآخر صف · Ctrl + S للحفظ</p><div class="table-wrap" id="table"><div class="empty">جارٍ تحميل البيانات…</div></div><div class="table-footer"><span id="rowCount"></span><span>الخانات غير المدخلة تظهر بصفر حتى التاريخ المختار، وفي التصدير أيضًا</span></div></section>
 <div class="bottom-bar"><div><strong id="pendingLabel">كل التغييرات محفوظة</strong><small>التصدير حسب الجهة والموقع والتاريخ المختار؛ البحث يخص العرض فقط.</small></div><div><button class="button secondary" id="discard" disabled>إلغاء التعديلات</button><button class="button primary" id="save" disabled>حفظ الأعداد</button></div></div>
+</section>
 <section id="siteReportsPanel" class="site-reports-panel" hidden>
 <header class="topbar"><span>متابعة التنفيذ <span class="divider">/</span> تقرير أعمال موقع</span></header>
 <div class="page-heading">

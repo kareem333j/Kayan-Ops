@@ -1826,7 +1826,7 @@ input[type=file]::file-selector-button {
         width: 100%;
     }
 
-    main > .page-heading .heading-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #sitesPanel > .page-heading .heading-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 
     .heading-actions button {
         flex: 1;
