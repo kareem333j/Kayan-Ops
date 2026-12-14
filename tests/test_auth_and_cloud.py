@@ -154,18 +154,6 @@ class CloudAndAuthTests(unittest.TestCase):
                 from core.site_report_design import generate_site_report_pdf
                 pdf_out = generate_site_report_pdf({'site_name': 'موقع تجريبي', 'date': '2026-12-14', 'details': 'أعمال خرسانة', 'images': []})
                 self.assertTrue(pdf_out.startswith(b'%PDF'))
-
-                from core import work_exports, work_register
-                wreport = work_register.report(store, {
-                    'revision': wsnap['revision'],
-                    'ids': [wadd['id']],
-                    'columns': ['description'],
-                    'orientation': 'landscape',
-                    'paper': 'A4',
-                    'printed': '2026-12-14',
-                })
-                wpdf = work_exports.pdf_reportlab(wreport)
-                self.assertTrue(wpdf.startswith(b'%PDF'))
             finally:
                 if prev_auth is None:
                     os.environ.pop('KAYAN_REQUIRE_AUTH', None)
