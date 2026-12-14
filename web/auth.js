@@ -76,6 +76,10 @@
         return loading(message, async () => {
             const signal = options.signal || input.signal || AbortSignal.timeout(90000);
             const response = await origFetch(input, {...options, signal});
+            if (response.status === 503 && authState.authenticated) {
+                const failure = await response.clone().json().catch(() => ({}));
+                if (failure.maintenance) blockForMaintenance(failure.error);
+            }
             if (response.status === 403 && authState.authenticated) void checkSession();
             if (response.status === 401 && authState.require_auth) {
                 document.body.classList.add('auth-pending');
@@ -90,7 +94,12 @@
         });
     };
 
+    function canMaintain() {
+        return authState.user?.can_manage_maintenance === true;
+    }
+
     function hasPerm(perm) {
+        if (perm === 'maintenance:manage') return canMaintain();
         const u = authState.user;
         if (!u) return !authState.require_auth;
         const p = u.permissions || [];
@@ -104,8 +113,8 @@
         const ss = authState.system_settings || {};
         const isAdmin = authState.user?.role_id === 'admin';
         const parts = [];
-        if (isAdmin && ss.maintenance_mode) {
-            parts.push('<div class="system-banner warning"><strong>وضع إيقاف النظام مفعّل:</strong> النظام متوقف حاليًا عن باقي المستخدمين، وأنت تتصفحه بصفتك مدير النظام فقط.</div>');
+        if (canMaintain() && ss.maintenance_mode) {
+            parts.push('<div class="system-banner warning"><strong>وضع الصيانة مفعّل</strong> الدخول متاح فقط لمن لديهم صلاحية إدارة الصيانة.</div>');
         }
         if (isAdmin && ss.read_only_mode) {
             parts.push('<div class="system-banner info"><strong>وضع القراءة فقط مفعّل:</strong> التعديلات متوقفة لغير المديرين.</div>');
@@ -169,6 +178,48 @@
         renderBanners();
     }
 
+    function blockForMaintenance(message) {
+        document.body.classList.add('auth-pending');
+        document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+        document.getElementById('mobileBar').hidden = true;
+        document.getElementById('accessNotice')?.setAttribute('hidden', '');
+        showMaintenanceOverlay(message);
+    }
+
+    function maintenanceFields(settings) {
+        if (!canMaintain()) return '';
+        return `<div class="field full">
+            <label class="checkline"><input type="checkbox" name="maintenance_mode" ${settings.maintenance_mode ? 'checked' : ''}> <b>إيقاف النظام مؤقتًا للصيانة</b></label>
+            <p class="hint">أثناء الصيانة لن يتمكن من الدخول إلا من لديه صلاحية إدارة الصيانة، حتى لو كان مديرًا.</p>
+        </div>
+        <div class="field full"><label>رسالة الصيانة للمستخدمين</label>
+            <textarea name="maintenance_message" maxlength="500" rows="2">${esc(settings.maintenance_message)}</textarea>
+        </div>`;
+    }
+
+    function openMaintenance() {
+        if (!canMaintain()) return;
+        window.modal('إدارة وضع الصيانة', `<form id="maintenanceForm">
+            ${maintenanceFields(authState.system_settings)}
+            <div class="form-error" role="alert"></div>
+            <button class="button primary" type="submit">حفظ</button></form>`);
+        const form = document.getElementById('maintenanceForm');
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const mode = form.elements.maintenance_mode.checked;
+            if (mode && !authState.system_settings.maintenance_mode && !confirm('إيقاف النظام لكل من لا يملك صلاحية إدارة الصيانة؟')) return;
+            try {
+                const response = await fetch('/api/auth/maintenance', {
+                    method:'POST', headers:{'Content-Type':'application/json','X-Kayan-Token':authState.user.csrf_token},
+                    body:JSON.stringify({maintenance_mode:mode,maintenance_message:form.elements.maintenance_message.value})
+                });
+                const result = await response.json();
+                if (!response.ok) throw Error(result.error);
+                location.reload();
+            } catch (error) { form.querySelector('.form-error').textContent = error.message; }
+        };
+    }
+
     function showMaintenanceOverlay(message) {
         if (document.getElementById('authOverlay')) return;
         const overlay = document.createElement('div');
@@ -183,7 +234,7 @@
                 <div class="auth-card-body" style="text-align:center">
                     <h2>النظام متوقف حاليًا</h2>
                     <p style="line-height:1.8;color:var(--text-secondary)">${esc(message)}</p>
-                    <button type="button" class="button secondary" id="maintLogoutBtn">تسجيل الخروج / الدخول بحساب المدير</button>
+                    <button type="button" class="button secondary" id="maintLogoutBtn">تسجيل الخروج / الدخول بحساب مصرح له</button>
                 </div>
             </div>
         `;
@@ -236,7 +287,7 @@
                     <span class="fleet-badge ${u.active ? '' : 'expired'}">${u.active ? 'نشط' : 'معطل'}</span>
                     <span class="archived">${esc(u.role_label)} · مستوى ${u.role_level}</span>
                 </div>
-                <button type="button" class="button secondary" data-edit-user="${esc(u.id)}">تعديل</button>
+                <button type="button" class="button secondary" data-edit-user="${esc(u.id)}" ${u.protected_account ? 'disabled title="حساب محمي"' : ''}>تعديل</button>
             </div>
         `).join('');
         const rolesHtml = data.roles.map((r) => `
@@ -308,17 +359,8 @@
 
         window.modal('إعدادات والتحكم في النظام', `
             <form id="authSettingsForm">
-                <div class="notice" style="margin-top:0">
-                    <strong>حالة التشغيل العامة:</strong> أي قيود هنا لا تنطبق على حساب <b>مدير النظام (admin)</b> بحيث يمكنك دائمًا الدخول وإدارة النظام.
-                </div>
                 <div class="form-grid">
-                    <div class="field full">
-                        <label class="checkline"><input type="checkbox" name="maintenance_mode" ${s.maintenance_mode ? 'checked' : ''}> <b>إيقاف النظام عن جميع المستخدمين (وضع الصيانة)</b> — يسمح بدخول المدير فقط</label>
-                    </div>
-                    <div class="field full">
-                        <label>رسالة إيقاف النظام للمستخدمين</label>
-                        <textarea name="maintenance_message" rows="2">${esc(s.maintenance_message)}</textarea>
-                    </div>
+                    ${maintenanceFields(s)}
                     <div class="field full">
                         <label class="checkline"><input type="checkbox" name="read_only_mode" ${s.read_only_mode ? 'checked' : ''}> تفعيل وضع القراءة فقط لغير المديرين (منع الحفظ والتعديل)</label>
                     </div>
@@ -368,6 +410,7 @@
                 const list = pages.filter(([pk]) => fd.get(`hide_user_${u.id}_${pk}`)).map(([pk]) => pk);
                 if (list.length) hiddenByUser[u.id] = list;
             }
+            if (fd.has('maintenance_mode') && !s.maintenance_mode && !confirm('إيقاف النظام لكل من لا يملك صلاحية إدارة الصيانة؟')) return;
             try {
                 const r = await fetch('/api/auth/settings', {
                     method: 'POST',
@@ -376,8 +419,10 @@
                         'X-Kayan-Token': data.token || authState.user?.csrf_token || '',
                     },
                     body: JSON.stringify({
-                        maintenance_mode: !!fd.get('maintenance_mode'),
-                        maintenance_message: fd.get('maintenance_message'),
+                        ...(canMaintain() && {
+                            maintenance_mode: fd.has('maintenance_mode'),
+                            maintenance_message: fd.get('maintenance_message'),
+                        }),
                         read_only_mode: !!fd.get('read_only_mode'),
                         allow_exports: !!fd.get('allow_exports'),
                         allow_site_reports: !!fd.get('allow_site_reports'),
@@ -422,6 +467,12 @@
                     <div class="field"><label>مستوى الصلاحية</label><select name="role_id" required>${roles}</select></div>
                     <div class="field full"><label class="checkline"><input type="checkbox" name="active" ${u ? (u.active ? 'checked' : '') : 'checked'}> الحساب نشط</label></div>
                 </div>
+                ${canMaintain() ? `<div class="notice">
+                    <label class="checkline"><input type="checkbox" name="can_manage_maintenance"
+                        ${u?.can_manage_maintenance ? 'checked' : ''} ${u?.id === authState.user.id ? 'disabled' : ''}>
+                        <b>إدارة وضع الصيانة والدخول أثناء الإيقاف</b></label>
+                    <p>صلاحية مستقلة عن الدور. تمنح صاحبها حق إيقاف النظام وإعادة تشغيله.</p>
+                </div>` : ''}
                 <details class="auth-perm-details">
                     <summary>الصلاحيات الفعلية للمستخدم</summary>
                     <div class="permission-mode">
@@ -489,6 +540,8 @@
         form.elements.role_id.onchange = () => { if (!only.checked) resetGrants(); };
         document.getElementById('onlyWorks').onclick = () => {
             only.checked = true;
+            const maintenance = form.elements.can_manage_maintenance;
+            if (maintenance && !maintenance.disabled) maintenance.checked = false;
             for (const [key] of catalog) field(key).checked = key === 'works:read';
             preview();
         };
@@ -523,6 +576,7 @@
                         password: fd.get('password'),
                         role_id: fd.get('role_id'),
                         active: !!fd.get('active'),
+                        ...(canMaintain() && {can_manage_maintenance:form.elements.can_manage_maintenance.checked}),
                         only_selected: only.checked,
                         extra_permissions: extra,
                         denied_permissions: denied,
@@ -601,7 +655,7 @@
     function accessKey(session) {
         const user = session.user;
         const settings = session.system_settings || {};
-        return JSON.stringify([user?.id, user?.role_id, user?.csrf_token,
+        return JSON.stringify([user?.can_manage_maintenance, user?.id, user?.role_id, user?.csrf_token,
             [...(user?.permissions || [])].sort(), [...(settings.hidden_pages || [])].sort(),
             settings.maintenance_mode, settings.read_only_mode, settings.allow_exports]);
     }
@@ -610,8 +664,14 @@
         checking = true;
         try {
             const response = await origFetch('/api/auth/me', {cache:'no-store', signal:AbortSignal.timeout(12000)});
+            if (response.status === 503) {
+                const failure = await response.json();
+                if (failure.maintenance) blockForMaintenance(failure.error);
+                return;
+            }
             if (!response.ok) return;
             const latest = await response.json();
+            if (document.getElementById('authOverlay')) return location.reload();
             if (!latest.authenticated) {
                 location.replace('/login' + location.hash);
             } else if (accessKey(latest) !== accessKey(authState)) {
@@ -687,9 +747,16 @@
             location.replace('/login' + location.hash);
             return;
         }
-        if (ss.maintenance_mode && authState.user && authState.user.role_id !== 'admin') {
+        if (ss.maintenance_mode && !canMaintain()) {
             showMaintenanceOverlay(ss.maintenance_message);
             return;
+        }
+        if (canMaintain() && (!hasPerm('users:manage') || (ss.read_only_mode && authState.user.role_id !== 'admin'))) {
+            const maintenance = document.createElement('button');
+            maintenance.className = 'nav';
+            maintenance.textContent = 'إدارة وضع الصيانة';
+            maintenance.onclick = openMaintenance;
+            navHistory.after(maintenance);
         }
         applyPermissionsToUI();
         setupMobileMenu();

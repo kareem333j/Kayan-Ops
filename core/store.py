@@ -506,7 +506,7 @@ class Store:
                     dst.execute(f'INSERT INTO {tbl}({col_list}) VALUES({placeholders})', tuple(r[c] for c in cols))
         return path
 
-    def restore(self, source, backup_folder):
+    def restore(self, source, backup_folder, *, preserve_settings=False):
         source = Path(source)
         with closing(sqlite3.connect(f'file:{source.as_posix()}?mode=ro', uri=True)) as candidate:
             if candidate.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
@@ -554,6 +554,8 @@ class Store:
                         ('work_imports', ['hash']),
                     ]
                     with self.connect() as dest:
+                        # A data restore must not overwrite protected system settings.
+                        settings = dest.execute("SELECT value FROM meta WHERE key='system_settings'").fetchone() if preserve_settings else None
                         for tbl, _ in reversed(copy_order):
                             dest.execute(f'DELETE FROM {tbl}')
                         for tbl, cols in copy_order:
@@ -565,6 +567,10 @@ class Store:
                             batch = [tuple(r[c] for c in cols) for r in candidate.execute(f'SELECT {col_list} FROM {tbl}{order_by}')]
                             if batch:
                                 dest.executemany(f'INSERT INTO {tbl}({col_list}) VALUES({placeholders})', batch)
+                        if preserve_settings:
+                            dest.execute("DELETE FROM meta WHERE key='system_settings'")
+                            if settings:
+                                dest.execute("INSERT INTO meta(key,value) VALUES('system_settings',?)", (settings[0],))
                         dest.execute("SELECT setval(pg_get_serial_sequence('audit', 'id'), COALESCE((SELECT MAX(id) FROM audit), 1))")
                         dest.execute("UPDATE meta SET value=? WHERE key='revision'", (str(max(previous_revision, restored_revision)),))
                 with self.mutation() as db:

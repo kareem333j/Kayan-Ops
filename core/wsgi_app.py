@@ -161,6 +161,8 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         return auth.resolve_session(store, tok, request=environ)
 
     def check_access(environ, user, perm=None, write=False, page=None):
+        if perm == auth.MAINTENANCE and not auth.can_maintain(user):
+            return 403, 'لا تملك صلاحية تعديل وضع الصيانة'
         section = (perm or '').partition(':')[0]
         if section in ('sites', 'works', 'fleet'):
             page = section
@@ -175,11 +177,11 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 if settings.get('maintenance_mode'):
                     return 503, settings.get('maintenance_message')
                 return 401, 'يجب تسجيل الدخول أولًا'
-            if settings.get('maintenance_mode') and not is_admin:
+            if settings.get('maintenance_mode') and not auth.can_maintain(user):
                 return 503, settings.get('maintenance_message')
             if page and page in auth.get_hidden_pages(settings, user):
                 return 403, settings.get('hidden_page_message')
-            if settings.get('read_only_mode') and write and not is_admin:
+            if settings.get('read_only_mode') and write and not is_admin and perm != auth.MAINTENANCE:
                 return 403, 'النظام في وضع القراءة فقط حاليًا من قِبل الإدارة'
             if not settings.get('allow_exports', True) and perm and perm.endswith(':export') and not is_admin:
                 return 403, 'تم إيقاف التصدير مؤقتًا من قِبل الإدارة'
@@ -191,11 +193,11 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     return 403, 'أعد تحميل الصفحة قبل الحفظ'
             return None
         # Local non-auth mode preserves existing Host/Origin/X-Kayan-Token behavior.
-        if user and settings.get('maintenance_mode') and not is_admin:
+        if user and settings.get('maintenance_mode') and not auth.can_maintain(user):
             return 503, settings.get('maintenance_message')
         if user and page and page in auth.get_hidden_pages(settings, user):
             return 403, settings.get('hidden_page_message')
-        if user and settings.get('read_only_mode') and write and not is_admin:
+        if user and settings.get('read_only_mode') and write and not is_admin and perm != auth.MAINTENANCE:
             return 403, 'النظام في وضع القراءة فقط حاليًا من قِبل الإدارة'
         if user and perm and not auth.has_permission(user, perm):
             return 403, 'ليست لديك صلاحية لتنفيذ هذا الإجراء'
@@ -218,6 +220,17 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         try:
             user = current_user(environ)
             csrf_token = user['csrf_token'] if user else local_csrf_token
+
+            session_settings = environ.get('kayan.settings') or {}
+            if (user and session_settings.get('maintenance_mode') and not auth.can_maintain(user)
+                    and path not in ('/api/auth/logout', '/api/auth/login')):
+                if method == 'GET' and path in ('/', '/login', '/report-template.html'):
+                    if path != '/login':
+                        return build_response(start_response, b'', status=302, extra_headers=[('Location', '/login')])
+                    return build_response(start_response, (ROOT / 'web/login.html').read_bytes(),
+                                          'text/html; charset=utf-8')
+                return build_response(start_response, {'error': session_settings['maintenance_message'],
+                                                       'maintenance': True}, status=503)
 
             if method == 'GET' and path == '/report-template.html':
                 denied = check_access(environ, user, 'reports:create')
@@ -245,8 +258,7 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     'require_auth': require_auth_mode(),
                     'user': user,
                     'system_settings': {
-                        'maintenance_mode': settings['maintenance_mode'],
-                        'maintenance_message': settings['maintenance_message'],
+                        **({k: settings[k] for k in auth.MAINTENANCE_FIELDS} if auth.can_maintain(user) else {}),
                         'read_only_mode': settings['read_only_mode'],
                         'allow_exports': settings['allow_exports'],
                         'allow_site_reports': settings['allow_site_reports'],
@@ -273,16 +285,29 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 cookie_hdr = make_session_cookie('', max_age=0, secure=is_https)
                 return build_response(start_response, {'ok': True}, extra_headers=[cookie_hdr])
 
+            if path == '/api/auth/maintenance' and method == 'POST':
+                denied = check_access(environ, user, auth.MAINTENANCE, write=True)
+                if denied:
+                    return build_response(start_response, {'error': denied[1]}, status=denied[0])
+                body = json.loads(read_body(environ).decode('utf-8'))
+                result = auth.save_system_settings(store, body, actor=user, maintenance_only=True)
+                return build_response(start_response, {'ok': True, **{
+                    k: result['settings'][k] for k in auth.MAINTENANCE_FIELDS}})
+
             if path in ('/api/auth/users', '/api/auth/roles', '/api/auth/settings'):
+                if not user:
+                    return build_response(start_response, {'error': 'يجب تسجيل الدخول'}, status=401)
+                if method not in ('GET', 'POST') or (method == 'GET' and path == '/api/auth/roles'):
+                    return build_response(start_response, {'error': 'Method not allowed'}, status=403)
                 denied = check_access(environ, user, 'users:manage', write=(method == 'POST'))
                 if denied:
                     return build_response(start_response, {'error': denied[1]}, status=denied[0])
                 if method == 'GET' and path == '/api/auth/users':
-                    return build_response(start_response, {**auth.snapshot(store), 'token': csrf_token})
+                    return build_response(start_response, {**auth.snapshot(store, actor=user), 'token': csrf_token})
                 if method == 'GET' and path == '/api/auth/settings':
-                    snap = auth.snapshot(store)
+                    snap = auth.snapshot(store, actor=user)
                     return build_response(start_response, {
-                        'settings': auth.get_system_settings(store),
+                        'settings': auth.visible_settings(auth.get_system_settings(store), user),
                         'pages_catalog': auth.PAGES_CATALOG,
                         'roles': snap['roles'],
                         'users': snap['users'],
@@ -292,7 +317,9 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 if path == '/api/auth/users':
                     return build_response(start_response, auth.save_user(store, body, actor=user))
                 if path == '/api/auth/settings':
-                    return build_response(start_response, auth.save_system_settings(store, body))
+                    result = auth.save_system_settings(store, body, actor=user)
+                    result['settings'] = auth.visible_settings(result['settings'], user)
+                    return build_response(start_response, result)
                 return build_response(start_response, auth.save_role(store, body))
 
             # --- GET API endpoints ---
@@ -430,7 +457,9 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                             plan = store.import_plan(p, fingerprint(target))
                             pid = auth.temp_put(store, 'import_plan', plan)
                             return build_response(start_response, {**plan, 'preview_id': pid})
-                        store.restore(target, backups)
+                        if user and not auth.can_maintain(user) and not store.is_postgres:
+                            return build_response(start_response, {'error': 'استعادة حسابات النظام تتطلب صلاحية الصيانة'}, status=403)
+                        store.restore(target, backups, preserve_settings=bool(user and not auth.can_maintain(user)))
                         return build_response(start_response, {'ok': True})
                     finally:
                         target.unlink(missing_ok=True)
@@ -565,6 +594,8 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     return build_response(start_response, raw, 'application/octet-stream', filename=backup_path.name)
 
             return build_response(start_response, {'error': 'غير موجود'}, status=404)
+        except PermissionError as exc:
+            return build_response(start_response, {'error': str(exc)}, status=403)
         except (*DB_ERRORS, ValueError, KeyError, zipfile.BadZipFile) as exc:
             return build_response(start_response, {'error': str(exc)}, status=400)
         except Exception as exc:

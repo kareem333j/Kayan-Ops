@@ -146,10 +146,34 @@ def initialize(db):
         )
 
 
+# This grant is personal. Role wildcards and the general permission editor
+# cannot assign it. Legacy administrators keep access until explicitly changed.
+MAINTENANCE = 'maintenance:manage'
+MAINTENANCE_FIELDS = ('maintenance_mode', 'maintenance_message')
+
+
+def _maintenance_grant(row):
+    denied = json.loads(row['denied_permissions'] or '[]')
+    extra = json.loads(row['extra_permissions'] or '[]')
+    if MAINTENANCE in denied:
+        return False
+    if MAINTENANCE in extra:
+        return True
+    return row['role_id'] == 'admin' and '*' not in denied and 'users:manage' not in denied
+
+
+def can_maintain(user):
+    return bool(user and user.get('can_manage_maintenance'))
+
+
+def visible_settings(settings, user):
+    return {k: v for k, v in settings.items() if k not in MAINTENANCE_FIELDS or can_maintain(user)}
+
+
 def compute_permissions(role_perms, extra_perms, denied_perms):
     role_set = set(role_perms or [])
     extra_set = set(extra_perms or [])
-    denied_set = set(denied_perms or [])
+    denied_set = set(denied_perms or []) - {MAINTENANCE}
     # '*' in the deny list opts out of all inherited role grants.
     if '*' in denied_set:
         role_set = set()
@@ -164,6 +188,8 @@ def compute_permissions(role_perms, extra_perms, denied_perms):
 
 
 def has_permission(user, perm):
+    if perm == MAINTENANCE:
+        return can_maintain(user)
     if not user:
         return False
     perms = user.get('permissions') or []
@@ -186,7 +212,7 @@ def login(store, username, password):
         if not row['active']:
             raise ValueError('تم تعطيل هذا الحساب؛ تواصل مع مدير النظام')
         settings = _read_settings(db)
-        if settings.get('maintenance_mode') and row['role_id'] != 'admin':
+        if settings.get('maintenance_mode') and not _maintenance_grant(row):
             raise ValueError(settings.get('maintenance_message') or DEFAULT_SETTINGS['maintenance_message'])
         raw_token = secrets.token_urlsafe(32)
         csrf_token = secrets.token_urlsafe(24)
@@ -210,6 +236,7 @@ def login(store, username, password):
             'role_label': row['role_label'],
             'role_level': row['role_level'],
             'permissions': perms,
+            'can_manage_maintenance': _maintenance_grant(row),
             'csrf_token': csrf_token,
         }
         return raw_token, user_info
@@ -248,6 +275,7 @@ def resolve_session(store, raw_token, *, request=None):
             'role_label': row['role_label'],
             'role_level': row['role_level'],
             'permissions': perms,
+            'can_manage_maintenance': _maintenance_grant(row),
             'csrf_token': row['csrf_token'],
         }
 
@@ -259,7 +287,7 @@ def logout(store, raw_token):
         db.execute('DELETE FROM sessions WHERE token_hash = ?', (_token_hash(raw_token),))
 
 
-def snapshot(store):
+def snapshot(store, *, actor=None):
     with store.lock, store.connect() as db:
         roles = [
             {
@@ -278,8 +306,9 @@ def snapshot(store):
                 'role_id': u['role_id'],
                 'role_label': u['role_label'],
                 'role_level': u['role_level'],
-                'extra_permissions': json.loads(u['extra_permissions'] or '[]'),
-                'denied_permissions': json.loads(u['denied_permissions'] or '[]'),
+                'can_manage_maintenance': _maintenance_grant(u),
+                'extra_permissions': [k for k in json.loads(u['extra_permissions'] or '[]') if k != MAINTENANCE],
+                'denied_permissions': [k for k in json.loads(u['denied_permissions'] or '[]') if k != MAINTENANCE],
                 'active': bool(u['active']),
                 'created_at': u['created_at'],
             }
@@ -289,6 +318,9 @@ def snapshot(store):
                    ORDER BY r.level DESC, u.username'''
             ).fetchall()
         ]
+        if actor is not None and not can_maintain(actor):
+            for account in users:
+                account['protected_account'] = account.pop('can_manage_maintenance')
         return {'roles': roles, 'users': users, 'permissions_catalog': PERMISSIONS}
 
 
@@ -318,12 +350,22 @@ def save_user(store, data, actor=None):
             effective = compute_permissions(json.loads(role['permissions']), extra, denied)
             if not has_permission({'permissions': effective}, 'users:manage'):
                 raise ValueError('لا يمكنك سحب صلاحية إدارة المستخدمين من حسابك')
+        current = db.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone() if user_id else None
+        previous = bool(current and _maintenance_grant(current))
+        grant = data.get('can_manage_maintenance', previous)
+        if type(grant) is not bool:
+            raise ValueError('قيمة صلاحية الصيانة غير صحيحة')
+        if actor is not None and not can_maintain(actor) and (previous or grant):
+            raise PermissionError('لا يمكنك تعديل هذا الحساب أو منح هذه الصلاحية')
+        if actor and actor['id'] == user_id and previous and not grant:
+            raise ValueError('لا يمكنك سحب صلاحية الصيانة من حسابك بنفسك')
+        (extra if grant else denied).append(MAINTENANCE)
         dup = db.execute('SELECT id FROM users WHERE LOWER(username) = ?', (username.lower(),)).fetchone()
         if dup and dup['id'] != user_id:
             raise ValueError('اسم المستخدم مستخدم بالفعل')
 
         if user_id:
-            existing = db.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
+            existing = current
             if not existing:
                 raise ValueError('المستخدم غير موجود')
             if actor and actor.get('id') == user_id and not active:
@@ -430,7 +472,11 @@ def get_system_settings(store):
         return _read_settings(db)
 
 
-def save_system_settings(store, data):
+def save_system_settings(store, data, *, actor=None, maintenance_only=False):
+    if actor is not None and not can_maintain(actor) and any(k in data for k in MAINTENANCE_FIELDS):
+        raise PermissionError('لا تملك صلاحية تعديل وضع الصيانة')
+    if 'maintenance_mode' in data and type(data['maintenance_mode']) is not bool:
+        raise ValueError('قيمة وضع الصيانة غير صحيحة')
     clean = dict(DEFAULT_SETTINGS)
     clean['maintenance_mode'] = bool(data.get('maintenance_mode'))
     clean['maintenance_message'] = str(data.get('maintenance_message') or DEFAULT_SETTINGS['maintenance_message']).strip()[:500]
@@ -457,6 +503,12 @@ def save_system_settings(store, data):
     clean['hidden_pages_by_user'] = by_user
 
     with store.mutation() as db:
+        current = _read_settings(db)
+        if maintenance_only:
+            clean = {**current, **{k: clean[k] for k in MAINTENANCE_FIELDS}}
+        for key in MAINTENANCE_FIELDS:
+            if key not in data:
+                clean[key] = current[key]
         db.execute(
             "INSERT INTO meta(key, value) VALUES('system_settings', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (json.dumps(clean, ensure_ascii=False),),
