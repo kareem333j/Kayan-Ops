@@ -137,8 +137,152 @@ def html(data):
     return content.encode('utf-8')
 
 
+def pdf_reportlab(data):
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.pagesizes import A3, A4, landscape, portrait
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import Image as RLImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    def ar(text_val):
+        s = str(text_val or '')
+        if not s:
+            return ''
+        return '\n'.join(get_display(arabic_reshaper.reshape(line)) if any('\u0600' <= ch <= '\u06ff' for ch in line) else line for line in s.split('\n'))
+
+    fonts_dir = ROOT / 'assets' / 'fonts'
+    if 'WorkDubai' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('WorkDubai', str(fonts_dir / 'Dubai-Regular.ttf')))
+    if 'WorkDubaiBold' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('WorkDubaiBold', str(fonts_dir / 'Dubai-Bold.ttf')))
+
+    base_size = A3 if data.get('paper') == 'A3' else A4
+    pagesize = landscape(base_size) if data.get('orientation', 'landscape') == 'landscape' else portrait(base_size)
+    page_w, _ = pagesize
+    margin = 9 * mm
+    avail_w = page_w - 2 * margin
+
+    columns = data['columns']
+    capacity = (340 if data.get('paper') == 'A3' else 250) if data.get('orientation', 'landscape') == 'landscape' else (240 if data.get('paper') == 'A3' else 165)
+    anchors = [c for c in columns if c['id'] in ('serial', 'description')]
+    panels, current, weight = [], [], 0
+    for c in columns:
+        if current and weight + c['width'] > capacity:
+            panels.append(current)
+            current = list(anchors)
+            weight = sum(a['width'] for a in current)
+        if c not in current:
+            current.append(c)
+            weight += c['width']
+    if current:
+        panels.append(current)
+
+    th_style = ParagraphStyle('wth', fontName='WorkDubaiBold', fontSize=9.5, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#111827'))
+    td_center = ParagraphStyle('wtdc', fontName='WorkDubai', fontSize=8.5, leading=12, alignment=TA_CENTER, textColor=colors.HexColor('#111827'))
+    td_right = ParagraphStyle('wtdr', fontName='WorkDubai', fontSize=8.5, leading=12, alignment=TA_RIGHT, textColor=colors.HexColor('#111827'))
+    td_done = ParagraphStyle('wtdd', fontName='WorkDubai', fontSize=8.5, leading=12, alignment=TA_CENTER, textColor=colors.HexColor('#6b7280'))
+    mast_title = ParagraphStyle('wmast', fontName='WorkDubaiBold', fontSize=12, leading=16, alignment=TA_RIGHT, textColor=colors.HexColor('#111827'))
+    mast_date = ParagraphStyle('wdate', fontName='WorkDubai', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#111827'))
+
+    logo_bytes = logo()
+    story = []
+    for p_idx, cols in enumerate(panels):
+        if p_idx > 0:
+            story.append(PageBreak())
+        rtl_cols = list(reversed(cols))
+        weights = sum(c['width'] for c in rtl_cols) or 1
+        col_widths = [max(24, avail_w * (c['width'] / weights)) for c in rtl_cols]
+
+        # Masthead: Logo (left in RTL = col 0), Print date (col 1), Title (right = col 2)
+        logo_flow = ''
+        if logo_bytes:
+            ir = ImageReader(BytesIO(logo_bytes))
+            iw, ih = ir.getSize()
+            h = 44
+            w = h * (iw / ih) if ih else 65
+            logo_flow = RLImage(BytesIO(logo_bytes), width=min(w, 110), height=h)
+        mast = Table(
+            [[logo_flow, Paragraph(ar(f"تاريخ الطباعة\n{data['printed']}"), mast_date), Paragraph(ar(period(data)), mast_title)]],
+            colWidths=[avail_w * 0.25, avail_w * 0.25, avail_w * 0.50],
+        )
+        mast.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (0, 0), 'LEFT'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 2),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+        ]))
+        story.append(mast)
+        story.append(Spacer(1, 6))
+
+        table_rows = [[Paragraph(ar(c['label']), th_style) for c in rtl_cols]]
+        row_styles = [
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#fa9d8f')),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#929292')),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+        ]
+        for r_idx, row in enumerate(data['rows'], start=1):
+            is_new = row['created_on'] == data['today']
+            is_done = row['completed']
+            bg = colors.HexColor('#e2f3df') if is_new else (colors.HexColor('#f2f2f2') if r_idx % 2 == 0 else colors.white)
+            row_styles.append(('BACKGROUND', (0, r_idx), (-1, r_idx), bg))
+            cells_out = []
+            for c in rtl_cols:
+                txt = ar(row['cells'].get(c['id'], ''))
+                if is_done:
+                    txt = f'<strike>{escape(txt)}</strike>'
+                    st = td_done
+                else:
+                    txt = escape(txt).replace('\n', '<br/>')
+                    st = td_right if c['id'] in ('description', 'notes') else td_center
+                cells_out.append(Paragraph(txt, st))
+            table_rows.append(cells_out)
+
+        for _ in range(data.get('blank_rows', 0)):
+            r_idx = len(table_rows)
+            table_rows.append([Paragraph('', td_center) for _ in rtl_cols])
+            row_styles.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.white))
+
+        tbl = Table(table_rows, colWidths=col_widths, repeatRows=1)
+        tbl.setStyle(TableStyle(row_styles))
+        story.append(tbl)
+
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=pagesize,
+        leftMargin=margin,
+        rightMargin=margin,
+        topMargin=8 * mm,
+        bottomMargin=11 * mm,
+        title='جدول الأعمال — كيان',
+    )
+
+    def draw_page_num(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont('WorkDubai', 8.5)
+        canvas.setFillColor(colors.HexColor('#687d8c'))
+        canvas.drawCentredString(page_w / 2, 5 * mm, f'{canvas.getPageNumber()}')
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=draw_page_num, onLaterPages=draw_page_num)
+    return buf.getvalue()
+
+
 def pdf(data):
-    from playwright.sync_api import sync_playwright
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return pdf_reportlab(data)
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         try:
