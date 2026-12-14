@@ -22,3 +22,15 @@ class CloudPdfTests(TestCase):
             for period in ('weekly', 'daily'):
                 self.assertTrue(exports.pdf(data, days[-1], site_id='s', period=period).startswith(b'%PDF'))
             self.assertTrue(exports.range_pdf(data).startswith(b'%PDF'))
+
+    def test_dubai_has_glyphs_for_all_shaped_letters(self):
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        font = TTFont('TestDubai', str(exports.LOGO_PATH.parent / 'fonts' / 'Dubai-Regular.ttf'))
+        with patch.object(pdfmetrics, 'getFont', return_value=font):
+            letters = 'ءآأؤإئابتةثجحخدذرزسشصضطظعغفقكلمنهوىي'
+            text = exports._pdf_arabic(' '.join(letters) + ' قوة المواقع والمعدات')
+            self.assertTrue(all(font.face.charToGlyph.get(ord(ch)) for ch in text))
+            self.assertEqual(exports._pdf_arabic('ا'), 'ا')
+            self.assertEqual(exports._pdf_arabic('بت'), '\ufe96\ufe91')

@@ -330,6 +330,20 @@ def daily_xlsx(snapshot, day, site_id, owner_id=None):
     return output.getvalue()
 
 
+def _pdf_arabic(value):
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    from reportlab.pdfbase import pdfmetrics
+    from unicodedata import normalize
+
+    shaped = get_display(arabic_reshaper.reshape(str(value)))
+    cmap = pdfmetrics.getFont('KayanArabic').face.charToGlyph
+    # Dubai stores isolated letters at their base Unicode code points.
+    # Preserve contextual forms and every glyph already supported by Arial.
+    return ''.join(ch if cmap.get(ord(ch)) else normalize('NFKC', ch)
+                   for ch in shaped)
+
+
 def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
     if period not in ('daily','weekly'):
         raise ValueError('نوع التقرير غير مدعوم')
@@ -342,8 +356,6 @@ def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import SimpleDocTemplate,LongTable,TableStyle,Paragraph,Spacer,KeepTogether
     from reportlab.lib.styles import ParagraphStyle
-    import arabic_reshaper
-    from bidi.algorithm import get_display
     groups,daily = prepare(snapshot,cutoff,site_id,owner_id)
     day_index = snapshot['days'].index(cutoff)
     report_total = (daily[day_index] or 0) if is_daily else sum(v or 0 for v in daily)
@@ -357,8 +369,7 @@ def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
         raise ValueError('خط عربي غير متاح لتصدير PDF')
     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont('KayanArabic',str(font)))
-    def ar(value):
-        return get_display(arabic_reshaper.reshape(str(value)))
+    ar = _pdf_arabic
     style = ParagraphStyle('Arabic',fontName='KayanArabic',fontSize=10,leading=15,alignment=2)
     def para(value,limit=34,color='203648'):
         lines,line = [],''
@@ -797,8 +808,6 @@ def range_pdf(rng_snapshot):
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import SimpleDocTemplate, LongTable, TableStyle, Spacer, KeepTogether
     from reportlab.lib.styles import ParagraphStyle
-    import arabic_reshaper
-    from bidi.algorithm import get_display
     from xml.sax.saxutils import escape as xml_escape
 
     days = rng_snapshot['days']
@@ -819,8 +828,7 @@ def range_pdf(rng_snapshot):
     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont('KayanArabic', str(font_path)))
 
-    def ar(value):
-        return get_display(arabic_reshaper.reshape(str(value)))
+    ar = _pdf_arabic
 
     base_style = ParagraphStyle('ArabicBase', fontName='KayanArabic', fontSize=9, leading=13, alignment=2)
 
