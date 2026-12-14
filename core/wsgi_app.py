@@ -418,16 +418,19 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                             filename=f'جدول-الأعمال-{report["printed"]}.xlsx',
                         )
-                    try:
-                        return build_response(
-                            start_response, work_exports.pdf(report), 'application/pdf',
-                            filename=f'جدول-الأعمال-{report["printed"]}.pdf',
-                        )
-                    except ImportError:
+                    if _env_truthy('VERCEL') and not os.environ.get('BROWSERLESS_TOKEN', '').strip():
                         return build_response(
                             start_response, work_exports.html(report), 'text/html; charset=utf-8',
-                            extra_headers=[('X-Kayan-Print-Fallback', '1')],
+                            extra_headers=[
+                                ('X-Kayan-Chromium-Pdf', '1'),
+                                ('X-Kayan-Pdf-Format', str(report.get('paper', 'A4'))),
+                                ('X-Kayan-Pdf-Landscape', '1' if report.get('orientation', 'landscape') == 'landscape' else '0'),
+                            ],
                         )
+                    return build_response(
+                        start_response, work_exports.pdf(report), 'application/pdf',
+                        filename=f'جدول-الأعمال-{report["printed"]}.pdf',
+                    )
 
                 if path == '/api/export/site-report':
                     denied = check_access(environ, user, 'reports:create', write=True)

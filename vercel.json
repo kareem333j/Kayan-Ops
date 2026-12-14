@@ -2,6 +2,14 @@
   "version": 2,
   "builds": [
     {
+      "src": "api/pdf.mjs",
+      "use": "@vercel/node",
+      "config": {
+        "maxDuration": 60,
+        "memory": 1536
+      }
+    },
+    {
       "src": "api/index.py",
       "use": "@vercel/python",
       "config": {
@@ -10,6 +18,10 @@
     }
   ],
   "routes": [
+    {
+      "src": "/api/pdf",
+      "dest": "api/pdf.mjs"
+    },
     {
       "src": "/(.*)",
       "dest": "api/index.py"
