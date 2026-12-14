@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 260" fill="none" aria-hidden="true">
+      <defs>
+        <pattern id="windows" width="14" height="16" patternUnits="userSpaceOnUse"><path d="M3 4h7v8H3z" fill="#72b8ba" opacity=".28"/></pattern>
+        <pattern id="steel" width="22" height="12" patternUnits="userSpaceOnUse"><path d="M0 12 11 0l11 12" stroke="#91caca"/></pattern>
+      </defs>
+      <circle cx="125" cy="152" r="63" fill="#f37b3b"/>
+      <path fill="#255965" d="M0 155h42v37h28v-53h47v67h82v-82h42v44h63v-21h100v-25h50v44h26v94H0z"/>
+      <path fill="#123d4d" d="M0 202h60v-28h62v57h61v-79h41v42h35v-14h100v-27h52v-45h69v152H0z"/>
+      <path fill="url(#windows)" d="M60 174h62v75H60zM183 152h41v98h-41zM411 108h69v146h-69z"/>
+      <g stroke="#9bd5d0" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M302 235V43l9-34 9 34v192m-18-192L104 48l207-39 77 39M302 63l18 18-18 18 18 18-18 18 18 18-18 18 18 18-18 18 18 18"/>
+        <path fill="url(#steel)" d="M82 48h318v12H82z"/>
+        <path d="M138 60v48m8-48v48m-14 0h20l-10 13zM142 121v7m-6 1a6 6 0 1 0 6-6"/>
+        <path fill="#e4ab72" d="M362 60h34v17h-34zM282 61h20v20h-20z"/>
+      </g>
+      <path stroke="#092b39" stroke-width="8" d="M-6 236h200m44-59h188m-188 29h188m-188 29h188m-173-78v103m38-103v103m38-103v103m38-103v103m38-103v103"/>
+      <path fill="#092b39" d="M0 237h100v-30h55v42h252v-51h73v62H0z"/>
+    </svg>

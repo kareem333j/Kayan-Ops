@@ -6,7 +6,7 @@ const days = ['الجمعة','السبت','الأحد','الإثنين','الث�
 let state, mode='daily', pending=new Map(), busy=false, toastTimer;
 function toast(message,error=false){$('toast').textContent=message;$('toast').className=error?'error':'';$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',error?9000:4500);}
 async function api(path,body){
- const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Kayan-Token':state?.token||''},body:JSON.stringify(body)});
+ const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Kayan-Token':state?.token||window.KayanAuth.getState().user?.csrf_token||''},body:JSON.stringify(body)});
  const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر الاتصال');return result;
 }
 function mayLeave(){return !pending.size||confirm('فيه أعداد لسه ما اتحفظتش. تتجاهل التعديلات وتكمل؟');}
@@ -150,7 +150,7 @@ async function save(){
  try{await api('/api/save',{day:state.day,changes:[...pending].map(([id,value])=>({id,value})),revision:state.revision});await load(state.day);toast('تم حفظ أعداد اليوم');}
  catch(e){toast(e.message,true);}finally{busy=false;updatePending();}
 }
-async function upload(file,path){const r=await fetch(path,{method:'POST',headers:{'X-Kayan-Token':state?.token||window.KayanAuth.getState().user?.csrf_token||''},body:file});const result=await r.json();if(!r.ok)throw new Error(result.error);return result;}
+async function upload(file,path){if(!state&&!window.KayanAuth.getState().require_auth)await openSites();const r=await fetch(path,{method:'POST',headers:{'X-Kayan-Token':state?.token||window.KayanAuth.getState().user?.csrf_token||''},body:file});const result=await r.json();if(!r.ok)throw new Error(result.error);return result;}
 async function importFile(file){
  try{
   toast('جارٍ قراءة الملف ومقارنته بالبيانات…');const p=await upload(file,'/api/import/preview');
@@ -266,12 +266,12 @@ $('table').addEventListener('keydown',navigateQuantity);
 $('table').onclick=e=>{const editSiteButton=e.target.closest('[data-edit-site]');if(editSiteButton){const s=state.sites.find(x=>x.id===editSiteButton.dataset.editSite);if(s)siteForm(s);return;}const orderButton=e.target.closest('[data-order-site]');if(orderButton){orderSite(orderButton.dataset.orderSite);return;}const exportButton=e.target.closest('[data-export-site]');if(exportButton){exportSite(exportButton.dataset.exportSite);return;}const button=e.target.closest('[data-edit]');if(button)editRow(button.dataset.edit);};
 $('save').onclick=save;$('discard').onclick=()=>{if(confirm('تجاهل التعديلات غير المحفوظة؟')){pending.clear();render();}};
 $('newWeek').onclick=()=>{const next=new Date(state.week+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+7);changeDay(next.toISOString().slice(0,10));};
-$('addRow').onclick=()=>manage('row');$('navManage').onclick=management;$('navWork').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+$('addRow').onclick=()=>manage('row');$('navManage').onclick=async()=>{if(!state)await openSites();if(state)management();};$('navWork').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
 $('closeModal').onclick=closeModal;
 $('modalBody').onclick=e=>{const b=e.target.closest('[data-manage]');if(b){closeModal();manage(b.dataset.manage);}const p=e.target.closest('[data-party]');if(p){closeModal();partyForm(state.parties.find(x=>x.id===p.dataset.party));}const s=e.target.closest('[data-site-edit]');if(s){closeModal();siteForm(state.sites.find(x=>x.id===s.dataset.siteEdit));}const o=e.target.closest('[data-org-edit]');if(o){closeModal();organizationForm(state.organizations.find(x=>x.id===o.dataset.orgEdit));}};
 $('navImport').onclick=()=>{if(mayLeave()){if(pending.size){pending.clear();render();}$('importFile').click();}};
 $('importFile').onchange=e=>{if(e.target.files[0])importFile(e.target.files[0]);e.target.value='';};
-$('excel').onclick=()=>exportFile('xlsx');$('pdf').onclick=()=>exportFile('pdf');$('backup').onclick=()=>download('/api/backup',true);
+$('excel').onclick=()=>exportFile('xlsx');$('pdf').onclick=()=>exportFile('pdf');$('backup').onclick=async()=>{if(!state&&!window.KayanAuth.getState().require_auth)await openSites();await download('/api/backup',true);};
 $('siteExport').onclick=()=>exportSite();
 $('rangeExport').onclick=()=>openRangeExport();
 $('restore').onclick=()=>{if(mayLeave())$('restoreFile').click();};
@@ -285,8 +285,76 @@ function localToday(){
  const two=n=>String(n).padStart(2,'0');
  return `${now.getFullYear()}-${two(now.getMonth()+1)}-${two(now.getDate())}`;
 }
+function buildHome(){
+ const {user,require_auth,system_settings:settings}=window.KayanAuth.getState();
+ const readOnly=settings?.read_only_mode && user?.role_id!=='admin';
+ if(!require_auth&&!user)$('navUsers').hidden=true;
+ const sections=[
+  ['التشغيل والمتابعة',[
+   ['navWork','قوة المواقع والمعدات','الأعداد اليومية والأسبوعية لكل موقع'],
+   ['navWorks','جدول الأعمال والمتابعة','المهام وحالة التنفيذ والمواعيد'],
+   ['navFleet','السيارات والصيانة','سجل السيارات والتكاليف والصيانة'],
+   ['navSiteReports','تقرير أعمال موقع','توثيق أعمال اليوم بالصور']
+  ]],
+  ['التقارير والبيانات',[
+   ['siteExport','تصدير تقرير موقع','تقرير يومي أو أسبوعي لموقع محدد'],
+   ['rangeExport','تقرير فترة زمنية','تجميع بيانات المواقع بين تاريخين'],
+   ['navImport','استيراد ملف Excel','مراجعة بيانات الملف قبل اعتمادها'],
+   ['navHistory','سجل التعديلات','متابعة آخر التغييرات في النظام']
+  ]],
+  ['الإدارة والإعدادات',[
+   ['navManage','الجهات والمواقع والصفوف','إدارة بيانات المواقع والمقاولين والمعدات'],
+   ['navUsers','المستخدمون والإعدادات','الحسابات والأدوار وصلاحيات الوصول'],
+   ['backup','نسخة احتياطية','تنزيل نسخة من بيانات النظام'],
+   ['restore','استعادة نسخة','استرجاع البيانات من نسخة محفوظة']
+  ]]
+ ];
+ $('homeGreeting').textContent=user?.display_name?'أهلًا، '+user.display_name:'مرحبًا بك في كيان';
+ $('homeDate').textContent=new Intl.DateTimeFormat('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
+ const svg=body=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+ const icons={
+  siteExport:svg('<path d="M14 3H5v18h14V8l-5-5v5h5M12 11v7m-3-3 3 3 3-3"/>'),
+  rangeExport:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 15h10"/>')
+ };
+ const lock=svg('<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/>');
+ const arrow=svg('<path d="M20 12H4m7-7-7 7 7 7"/>');
+ const container=$('homeServices');
+ for(const [title,items] of sections){
+  const section=document.createElement('section');
+  section.innerHTML=`<h2>${title}</h2><div class="service-grid"></div>`;
+  for(const [id,label,description] of items){
+   const target=$(id);
+   const exportAction=id in icons;
+   const restricted=target.hidden || (exportAction && $('navWork').hidden);
+   const unavailable=id==='navUsers'&&!require_auth&&!user;
+   const blocked=readOnly && ['navImport','restore','backup'].includes(id);
+   const reason=unavailable?'غير متاحة محليًا':restricted?'ليست لديك صلاحية':blocked?'وضع القراءة فقط':'';
+   const card=document.createElement('button');
+   card.type='button';
+   card.className='service-card';
+   card.dataset.service=id;
+   card.disabled=!!reason;
+   const icon=icons[id]||target.querySelector('.nav-ico')?.innerHTML||arrow;
+   card.innerHTML=`<span class="service-head"><span class="service-icon" aria-hidden="true">${icon}</span><span class="service-status">${reason?lock+reason:arrow}</span></span><strong>${label}</strong><span class="service-description">${description}</span>`;
+   card.onclick=async()=>{
+    if(target.hidden||card.disabled)return;
+    if(exportAction&&!state){await openSites();if(!state)return;}
+    target.click();
+   };
+   section.lastElementChild.append(card);
+  }
+  container.append(section);
+ }
+}
+
 function startNavigation(){
- const routes={navWork:'#sites',navWorks:'#works',navFleet:'#fleet',navSiteReports:'#site-reports'};
+ buildHome();
+ $('navHome').onclick=()=>{
+  document.body.classList.remove('works-mode','fleet-mode','site-reports-mode');
+  for(const id of ['worksPanel','fleetPanel','siteReportsPanel'])$(id).hidden=true;
+  $('navHome').classList.add('active');
+ };
+ const routes={navHome:'#home',navWork:'#sites',navWorks:'#works',navFleet:'#fleet',navSiteReports:'#site-reports'};
  const sidebar=document.querySelector('.sidebar');
  const notice=document.createElement('section');
  notice.id='accessNotice';
@@ -310,14 +378,20 @@ function startNavigation(){
  sidebar.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button||!routes[button.id]||!button.classList.contains('active')||event.defaultPrevented)return;
+  const home=button.id==='navHome';
+  $('homePanel').hidden=!home;
+  document.body.classList.toggle('home-mode',home);
+  for(const id of Object.keys(routes))$(id).classList.toggle('active',id===button.id);
+  window.scrollTo(0,0);
   $('mobileTitle').textContent=button.textContent.trim();
+  document.title='كيان | '+button.textContent.trim();
   notice.hidden=true;
   document.body.classList.remove('access-denied');
   history.replaceState(null,'',location.pathname+location.search+routes[button.id]);
  });
  function route(){
   const ids=Object.keys(routes);
-  const id=location.hash ? ids.find(key=>routes[key]===location.hash) : ids.find(key=>!$(key).hidden);
+  const id=location.hash ? ids.find(key=>routes[key]===location.hash) : 'navHome';
   if(!id||$(id).hidden)return deny();
   $(id).click();
  }
