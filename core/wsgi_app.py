@@ -49,11 +49,24 @@ def _render_site_report_html(data):
     )
 
 
+def _find_postgres_dsn():
+    for key in ('DATABASE_URL', 'POSTGRES_URL', 'STORAGE_DATABASE_URL', 'STORAGE_POSTGRES_URL', 'POSTGRES_PRISMA_URL'):
+        val = os.environ.get(key, '').strip()
+        if is_postgres_dsn(val):
+            return val
+    for key, val in os.environ.items():
+        if (key.endswith('_DATABASE_URL') or key.endswith('_POSTGRES_URL')) and is_postgres_dsn(val.strip()):
+            return val.strip()
+    return None
+
+
 def create_wsgi_app(dsn_or_dir=None, seed=False):
-    dsn = dsn_or_dir or os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
+    dsn = dsn_or_dir or _find_postgres_dsn()
     if dsn and is_postgres_dsn(str(dsn)):
         store = Store(str(dsn))
         data_dir = Path(tempfile.gettempdir()) / 'kayan-cloud'
+    elif _env_truthy('VERCEL'):
+        raise RuntimeError('لم يتم العثور على رابط قاعدة بيانات PostgreSQL (DATABASE_URL / POSTGRES_URL). تأكد من ربط Neon Postgres بالمشروع ثم أعد النشر.')
     else:
         data_dir = Path(dsn or ROOT / 'data')
         store = Store(data_dir / 'kayan.sqlite3')

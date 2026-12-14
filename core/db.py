@@ -76,6 +76,7 @@ def _split_sql_literals(sql):
 
 def translate_sql_for_postgres(sql):
     """Translate SQLite-flavored SQL into PostgreSQL-compatible SQL."""
+    sql = re.sub(r"typeof\s*\(\s*qty\s*\)\s*=\s*'integer'\s+AND\s+", '', sql, flags=re.IGNORECASE)
     parts = []
     has_insert_or_ignore = False
     for is_lit, seg in _split_sql_literals(sql):
@@ -87,7 +88,6 @@ def translate_sql_for_postgres(sql):
             seg = re.sub(r'\bINSERT\s+OR\s+IGNORE\s+INTO\b', 'INSERT INTO', seg, flags=re.IGNORECASE)
         seg = re.sub(r'\bBEGIN\s+IMMEDIATE\b', 'BEGIN', seg, flags=re.IGNORECASE)
         seg = re.sub(r'\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b', 'SERIAL PRIMARY KEY', seg, flags=re.IGNORECASE)
-        seg = re.sub(r"typeof\s*\(\s*qty\s*\)\s*=\s*'integer'\s+AND\s+", '', seg, flags=re.IGNORECASE)
         seg = re.sub(r'\bIS\s+NOT\s+\?', 'IS DISTINCT FROM ?', seg, flags=re.IGNORECASE)
         seg = re.sub(r'\bIS\s+\?', 'IS NOT DISTINCT FROM ?', seg, flags=re.IGNORECASE)
         seg = seg.replace('?', '%s')
