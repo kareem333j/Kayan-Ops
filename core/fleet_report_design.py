@@ -167,8 +167,10 @@ def pdf(data):
     from bidi.algorithm import get_display
     if not data['vehicles']:
         raise ValueError('أضف سيارة أولًا لتصدير التقرير')
-    regular=next((p for p in [Path('C:/Windows/Fonts/DUBAI-REGULAR.TTF'),Path('C:/Windows/Fonts/tahoma.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()),None)
-    bold=next((p for p in [Path('C:/Windows/Fonts/DUBAI-BOLD.TTF'),Path('C:/Windows/Fonts/tahomabd.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')] if p.exists()),regular)
+    regular=next((p for p in [Path('C:/Windows/Fonts/DUBAI-REGULAR.TTF'),Path('C:/Windows/Fonts/tahoma.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()),None)
+    bold=next((p for p in [Path('C:/Windows/Fonts/DUBAI-BOLD.TTF'),Path('C:/Windows/Fonts/tahomabd.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
+                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Bold.ttf'] if p.exists()),regular)
     if regular is None:raise ValueError('خط عربي غير متاح لتصدير PDF')
     for name,path in [('FleetRegular',regular),('FleetBold',bold)]:
         if name not in pdfmetrics.getRegisteredFontNames():pdfmetrics.registerFont(TTFont(name,str(path)))

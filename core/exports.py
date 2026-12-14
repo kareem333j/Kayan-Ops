@@ -351,7 +351,8 @@ def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
     if logo:
         from reportlab.lib.utils import ImageReader
         logo_image = ImageReader(logo[0])
-    font = next((p for p in [Path('C:/Windows/Fonts/arial.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()),None)
+    font = next((p for p in [Path('C:/Windows/Fonts/arial.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()),None)
     if not font:
         raise ValueError('خط عربي غير متاح لتصدير PDF')
     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
@@ -811,7 +812,8 @@ def range_pdf(rng_snapshot):
 
     font_path = next(
         (p for p in [Path('C:/Windows/Fonts/arial.ttf'),
-                     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()), None)
+                     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()), None)
     if not font_path:
         raise ValueError('خط عربي غير متاح لتصدير PDF')
     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
