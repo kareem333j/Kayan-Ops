@@ -22,12 +22,17 @@ export default async function handler(req, res) {
       return;
     }
 
+    if (!process.env.AWS_EXECUTION_ENV) {
+      process.env.AWS_EXECUTION_ENV = 'AWS_Lambda_nodejs20.x';
+    }
+    chromium.setGraphicsMode = false;
+
     const executablePath = await chromium.executablePath();
     browser = await puppeteer.launch({
-      args: chromium.args,
+      args: puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
       defaultViewport: chromium.defaultViewport,
       executablePath,
-      headless: chromium.headless,
+      headless: 'shell',
     });
 
     const page = await browser.newPage();
