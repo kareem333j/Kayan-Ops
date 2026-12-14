@@ -1,0 +1,34 @@
+نفّذ الملفات الموجودة في هذه الحزمة حرفيًا ولا تعيد تصميمها من نفسك.
+
+FILES:
+- report-template.html = القالب النهائي لتقرير الموقع.
+- kayan-header-exact.png = الهيدر المطابق للتصميم المرجعي، ويحتوي صور البناء + اللوجو.
+- kayan-footer-exact.png = الفوتر المطابق للتصميم.
+- kayan-header-left-photo.png / kayan-header-right-photo.png = الصور المنفصلة الموجودة بجانب اللوجو إذا احتجتها لعناصر منفصلة.
+- logo.svg = اللوجو الأصلي.
+- app_site_report_endpoint.txt = فرع app.py الخاص بتوليد PDF.
+
+INSTALL:
+1. انسخ report-template.html إلى: web/report-template.html
+2. انسخ كل صور PNG و logo.svg إلى: assets/
+3. استبدل فقط branch `/api/export/site-report` في app.py بالكود الموجود في app_site_report_endpoint.txt.
+4. لا تستعمل core/site_report_design.py في Site Daily Report نهائيًا.
+5. أعد تشغيل Python server بالكامل.
+
+REQUIRED BEHAVIOR:
+- Preview و PDF يجب أن يستخدموا نفس web/report-template.html.
+- A4 Portrait، صفحة واحدة.
+- الصور من 1 إلى 6 فقط، بدون placeholders.
+- 4 صور = 2x2.
+- 6 صور = 2x3.
+- الصور تستخدم object-fit: cover ولا تستخدم contain.
+- لا يوجد نص "صورة 1" أو "صورة 2".
+- لا يتم تكرار الصور.
+- البيانات تأتي من: site_name, date, details, images.
+- التفاصيل متعددة الأسطر وتظهر كبنود RTL.
+- اسم الموقع لا يكبر لدرجة تكسير العنوان.
+- لا تغيّر الهوية البرتقالية والكحلية.
+
+IMPORTANT:
+لا تجعل مولد ReportLab القديم يعمل بالتوازي مع هذا المولد.
+ابحث عن generate_site_report_pdf و site_report_design وتأكد أنهما غير مستخدمين لمسار `/api/export/site-report`.

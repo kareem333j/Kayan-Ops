@@ -1,0 +1,1882 @@
+[
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "1",
+    "site": "أبو قرقاص",
+    "description": "الاتفاق علي بند الانترلوك وبداية التشوين للموقع",
+    "status": "",
+    "owner": "م/عبدالله",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "2",
+    "site": "أبو قرقاص",
+    "description": "توريد خامات الكهرباء",
+    "status": "",
+    "owner": "م/عبدالله",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "3",
+    "site": "أبو قرقاص",
+    "description": "توريد خامات الميكانيكا",
+    "status": "",
+    "owner": "م/عبدالله",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "موقع أفنيو",
+    "serial": "1",
+    "site": "افينيو",
+    "description": "ردم قواعد بلوك 3 (متوقف من المالك)",
+    "status": "",
+    "owner": "م/السيد ربيع",
+    "followup": "",
+    "notes": "ترتيب توريد ردم و معدات م/مختار"
+  },
+  {
+    "department": "موقع أفنيو",
+    "serial": "2",
+    "site": "افينيو",
+    "description": "الانتهاء من صب روف بلوك 2 (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع أفنيو",
+    "serial": "3",
+    "site": "افينيو",
+    "description": "سقف أرضي بلوك 3 - نجارة + حدادة",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع أفنيو",
+    "serial": "5",
+    "site": "افينيو",
+    "description": "عزل حوائط البلوكين والردم (تأخير من الأسبوع الماضي) (متوقف من المالك)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع أفنيو",
+    "serial": "6",
+    "site": "افينيو",
+    "description": "مبانى بلوك 2 (تأخير من الأسبوع الماضي) (دور ارضي + اول)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "1",
+    "site": "الاداره",
+    "description": "فتح حساب الشروق الاهلى  (متابعة)",
+    "status": "",
+    "owner": "لواء / محمد عوده",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "2",
+    "site": "الاداره",
+    "description": "فتح حساب الشروق cib",
+    "status": "",
+    "owner": "احمد فريد",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "3",
+    "site": "الاداره",
+    "description": "تشغيل الاون لاين لكل البنوك",
+    "status": "",
+    "owner": "احمد فريد",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "4",
+    "site": "الاداره",
+    "description": "برنامج ال hr",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "5",
+    "site": "الاداره",
+    "description": "إلغاء خطوط الشركة المغلقة",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "7",
+    "site": "الاداره",
+    "description": "مراجعة عقود التوظيف مع محامى",
+    "status": "",
+    "owner": "ا/محمد المصري",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "8",
+    "site": "الاداره",
+    "description": "البطاقة الضريبية (كيان)",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "9",
+    "site": "الاداره",
+    "description": "تجهيز داتا يستلمها محاسب الضرائيب الجديد",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "10",
+    "site": "الاداره",
+    "description": "توكيل للسيارات",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "11",
+    "site": "الاداره",
+    "description": "مقابلة علاء التشييد و البناء للشروق والمهندس",
+    "status": "",
+    "owner": "لواء / محمد عوده",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "12",
+    "site": "الاداره",
+    "description": "استرجاع شيكات ابو عمار و المطالبة بيها",
+    "status": "",
+    "owner": "ا.محمد عبدالحافظ",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "14",
+    "site": "الاداره",
+    "description": "تجهير ملف للأرض عمرو ايوب",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "15",
+    "site": "الاداره",
+    "description": "خطابات ضمان مشروع الفيوم كارجاس",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "16",
+    "site": "الاداره",
+    "description": "مصروفات مشروع زهرة من 1-9 حتى 15-10",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "17",
+    "site": "الاداره",
+    "description": "اوكتان من 1-9 حتى 25-10",
+    "status": "",
+    "owner": "حسين",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "18",
+    "site": "الاداره",
+    "description": "تقفيل المرتبات و اديها رقم اجمالى لكل مشروع لاحمد حمدى",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": "من البرنامج"
+  },
+  {
+    "department": "الادارة",
+    "serial": "20",
+    "site": "الاداره",
+    "description": "انهاء مراجعة و اعتماد الخزنة حتى تاريخ 15-10",
+    "status": "",
+    "owner": "ا.محمد عبدالحافظ",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "22",
+    "site": "الاداره",
+    "description": "يافطة مشروع جويا",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "23",
+    "site": "الاداره",
+    "description": "يافطة مشاريع الحزام",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الادارة",
+    "serial": "26",
+    "site": "الاداره",
+    "description": "شهادة القيمة المضافة",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "1",
+    "site": "المحامين",
+    "description": "تحصيل عدد 2 شيك أبو عمار بقيمة 350 ألف",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "موقع ايليت",
+    "serial": "2",
+    "site": "ايليت",
+    "description": "الانتهاء و تسليم جميع الفيلات التى بها اعمال مبانى",
+    "status": "",
+    "owner": "محمود البنا",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ايليت",
+    "serial": "3",
+    "site": "ايليت",
+    "description": "إنهاء مباني فيلا 12,13",
+    "status": "",
+    "owner": "محمود البنا",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ايليت",
+    "serial": "4",
+    "site": "ايليت",
+    "description": "إنهاء مباني فيلا 14,15",
+    "status": "",
+    "owner": "محمود البنا",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ايليت",
+    "serial": "5",
+    "site": "ايليت",
+    "description": "إنهاء عزل السور",
+    "status": "",
+    "owner": "محمود البنا",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "2",
+    "site": "بالمير",
+    "description": "عقود البارتر",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "3",
+    "site": "بالمير",
+    "description": "الشيكات الاجله",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "4",
+    "site": "بالمير",
+    "description": "مستخلصات اعمال شهر أكتوبر",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "1",
+    "site": "بلس سكوير",
+    "description": "علاوة السولار",
+    "status": "",
+    "owner": "م/احمد بهجت",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "2",
+    "site": "بلس سكوير",
+    "description": "انتهاء الكلين كوبى",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "4",
+    "site": "بلس سكوير",
+    "description": "VO مباني المول",
+    "status": "",
+    "owner": "م/اسماء",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "5",
+    "site": "بلس سكوير",
+    "description": "اعتماد الاول و الثانى و الدروة و القصية زون 1Shop Drawing مباني المول",
+    "status": "",
+    "owner": "م/اسماء",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "6",
+    "site": "بلس سكوير",
+    "description": "مقترح كميات علاوة السولار",
+    "status": "",
+    "owner": "م/اسماء",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "7",
+    "site": "بلس سكوير",
+    "description": "متابعة موقف كلين كوبى والـ Shop Drawing",
+    "status": "",
+    "owner": "م/احمد بهجت",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "8",
+    "site": "بلس سكوير",
+    "description": "اتفاق حسن مرسى محارة",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "9",
+    "site": "بلس سكوير",
+    "description": "انتهاء من عزل زون 3 قواعد",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "10",
+    "site": "بلس سكوير",
+    "description": "انتهاء من قصية زون 1",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "11",
+    "site": "بلس سكوير",
+    "description": "الانتهاء من ردم زون 3",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "12",
+    "site": "بلس سكوير",
+    "description": "توريد مواسير الميكانيكا sog",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "13",
+    "site": "بلس سكوير",
+    "description": "توريد خامات الكهرباء",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "14",
+    "site": "بلس سكوير",
+    "description": "توريد اكسسوارات المحارة",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "15",
+    "site": "بلس سكوير",
+    "description": "توريد جرار طوب طفلى",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "16",
+    "site": "بلس سكوير",
+    "description": "الانتهاء من مبانى الدور الثانى زون 1",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "17",
+    "site": "بلس سكوير",
+    "description": "صب الدروة زون 1",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "18",
+    "site": "بلس سكوير",
+    "description": "مطابقة حساب كابيتال",
+    "status": "",
+    "owner": "ا.محمد عبدالحافظ",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "20",
+    "site": "بلس سكوير",
+    "description": "متابعة كلين كوبى و شوب دروينج المول د.اسلام",
+    "status": "",
+    "owner": "د.اسلام",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "21",
+    "site": "بلس سكوير",
+    "description": "ملاحظة عامة: BBS",
+    "status": "",
+    "owner": "د.اسلام",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "22",
+    "site": "بلس سكوير",
+    "description": "شهادة معايرة واختبارات الحديد",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "23",
+    "site": "بلس سكوير",
+    "description": "اعتماد خامات الكهرباء",
+    "status": "",
+    "owner": "م/مصطفى امين",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "24",
+    "site": "بلس سكوير",
+    "description": "v.o المباني فرق الأسمنتي من الطفلي",
+    "status": "",
+    "owner": "م/اسماء",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "25",
+    "site": "بلس سكوير",
+    "description": "v.o الشمع والدروة",
+    "status": "",
+    "owner": "م/اسماء",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "26",
+    "site": "بلس سكوير",
+    "description": "Shop Drawing الشمع والدروة",
+    "status": "",
+    "owner": "م/مايكل",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "27",
+    "site": "بلس سكوير",
+    "description": "Shop Drawing حائط Zone 3 وZone 2",
+    "status": "",
+    "owner": "م/مايكل",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "28",
+    "site": "بلس سكوير",
+    "description": "Shop Drawing شريطية Zone 2",
+    "status": "",
+    "owner": "م/مايكل",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "29",
+    "site": "بلس سكوير",
+    "description": "ايميل تأجيل الشيك بتاع 30-10",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "موقع مول بلس",
+    "serial": "30",
+    "site": "بلس سكوير",
+    "description": "ايميل  تقديم عرض سعر للتأسيس للنافورة و اضافة مدة للمشروع لتوقف السقف",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "32",
+    "site": "بلس سكوير",
+    "description": "توريد طلبية حديد المول",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "34",
+    "site": "بلس سكوير",
+    "description": "عقد اعمال نمق",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "35",
+    "site": "بلس سكوير",
+    "description": "مستخلص نمق 1-2-3",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "36",
+    "site": "بلس سكوير",
+    "description": "عقود وحدات نمق",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "1",
+    "site": "تريو",
+    "description": "تسوية و دمك جميع الدكات (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "2",
+    "site": "تريو",
+    "description": "صب الدكات يوم الأربعاء (6,7,8,9,10,11,12,13,14)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "3",
+    "site": "تريو",
+    "description": "انهاء جميع الدكات فيلات (6,7,8,9,10,11,12,13,14)",
+    "status": "",
+    "owner": "م/السيد ربيع",
+    "followup": "م/السيد ربيع",
+    "notes": "الترتيب مع م/ مختار"
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "4",
+    "site": "تريو",
+    "description": "عزل القواعد فيلات (15,16,17)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "5",
+    "site": "تريو",
+    "description": "صب الحوائظ فيلا 21 (فيلا دعاء)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "6",
+    "site": "تريو",
+    "description": "إنهاء مباني فيلا (4,5,9,10,11,12)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "7",
+    "site": "تريو",
+    "description": "تجهيز محارة فيلا (4,5)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "11",
+    "site": "تريو",
+    "description": "ترتيب مع نحات (م/مختار )",
+    "status": "",
+    "owner": "م/السيد ربيع",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "13",
+    "site": "تريو",
+    "description": "اعتماد دهانات الواجهات",
+    "status": "",
+    "owner": "م/السيد ربيع",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "15",
+    "site": "تريو",
+    "description": "مستخلص مالك",
+    "status": "",
+    "owner": "م/السيد ربيع",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "16",
+    "site": "تريو",
+    "description": "توريد تريلا اسمنت 32",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "17",
+    "site": "تريو",
+    "description": "صب الأعمدة 23",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع تريو",
+    "serial": "18",
+    "site": "تريو",
+    "description": "صب القواعد فيلا 19",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "1",
+    "site": "جويا",
+    "description": "انهاء الإحلال",
+    "status": "",
+    "owner": "م/ احمد مجدي",
+    "followup": "م/ سيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "2",
+    "site": "جويا",
+    "description": "صب عاديات",
+    "status": "",
+    "owner": "م/ سيد ربيع",
+    "followup": "م/ احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "3",
+    "site": "جويا",
+    "description": "تعديل عقد المقاولة - تعديل تاريخ الشيكات",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "موقع ريزايدانس",
+    "serial": "1",
+    "site": "ريزايدانس",
+    "description": "الانتهاء من محارة E (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ريزايدانس",
+    "serial": "2",
+    "site": "ريزايدانس",
+    "description": "الانتهاء من مبانى A&D (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ريزايدانس",
+    "serial": "3",
+    "site": "ريزايدانس",
+    "description": "الانتهاء من عزل الحوائط (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "موقع ريزايدانس",
+    "serial": "4",
+    "site": "ريزايدانس",
+    "description": "الانتهاء من صب القواعد العادية لنوذجين B (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "م/احمد متولى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "مكتب فني",
+    "serial": "5",
+    "site": "ريزايدانس",
+    "description": "الانتهاء من شوب دروينج القواعد و الاعمدة و الحوائط نموذج B و تقديمة للاستشارى للمراجعة",
+    "status": "",
+    "owner": "م/مايكل",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "1",
+    "site": "زهرة",
+    "description": "توريد طلبية حديد زهرة ",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "2",
+    "site": "زهرة",
+    "description": "موقف مذكرة الخصومات لعمارة 280 والذي يبلغ قيمة 2مليون جنيه",
+    "status": "",
+    "owner": "الواء/محمد",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "3",
+    "site": "زهرة",
+    "description": "استلام شيك الخرسانات",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "4",
+    "site": "زهرة",
+    "description": "استلام شيك التشطيبات",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "5",
+    "site": "زهرة",
+    "description": "مستخلص صحي",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "6",
+    "site": "زهرة",
+    "description": "مستخلص كهربا",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "7",
+    "site": "زهرة",
+    "description": "ختامي خرسانات الشروق",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "8",
+    "site": "زهرة",
+    "description": "وضع خطة لإنهاء حسابات مشروع زهرة",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "9",
+    "site": "زهرة",
+    "description": "عمارة 279 - الوميتال - في انتظار باقي التوريدات وتركيبها - تبارك",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "10",
+    "site": "زهرة",
+    "description": "عمارة 279 - تشطيب دهانات - جاري- ياسين إبراهيم",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "11",
+    "site": "زهرة",
+    "description": "عمارة 279 - تشطيب غرف الكهرباء - جاري- المقاولون العرب",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "12",
+    "site": "زهرة",
+    "description": "عمارة 279 - اعمال الصحي - ضرورة استكمال التوريدات- محمود بالخصم علي الدبابي",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "13",
+    "site": "زهرة",
+    "description": "عمارة 271 - الوميتال - جاري , مطلوب دعم لأستكمال الاعمال- سعد عزامي",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "14",
+    "site": "زهرة",
+    "description": "عمارة 271 - تشطيب دهانات - جاري - ياسين إبراهيم",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "15",
+    "site": "زهرة",
+    "description": "عمارة 271 - تشطيب الكهرباء - جاري - محمود عادل",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "16",
+    "site": "زهرة",
+    "description": "عمارة 271 - تشطيب غرف الكهرباء - مرحلة التأسيس وسحب كابلات 16 فقط - محمود عادل  (مراجعة مدة العمل)",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "17",
+    "site": "زهرة",
+    "description": "عمارة 271 - اعمال الصحي - مؤجل التشطيب لحين توريدات وحضور المقاول وتركيب الأبواب - احمد الدبابي",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "18",
+    "site": "زهرة",
+    "description": "عمارة 271 - اعمال البياض - غرف الكهرباء وبعض ملاحظات البياض جاري الاتفاق مع مقاول بعد الانتهاء من اعمال الكهرباء - جاري الاتفاق مع مقاول (اسلام السبكي)",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "19",
+    "site": "زهرة",
+    "description": "عمارة 271 - اعمال البازليون - استكمال درج السلم والبلكونات ووزر60سم ومعابر أبواب بعد تركيب الابواب - عصام عبد الموجود",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "20",
+    "site": "زهرة",
+    "description": "عمارة 271 - اعمال السيراميك - تم الانتهاء من جميع اعمال السيراميك المتبقي فقط السقية للأدوار المتكررة لعدم تسليمها للإستشاري سابق - جاري الاتفاق مع مقاول",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "21",
+    "site": "زهرة",
+    "description": "عمارة 271 - اعمال الأوركيد - تم إسناد بمحضر تنسيق الي المرشدي - جاري الاتفاق مع مقاول",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "22",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال البياض - مطلوب تعديلات الدور الأول والدور التاني بالكامل  + انهاء المرمات بالعمارة- مطلوب المقاول سيد عيد او بديل",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "23",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال السيراميك - متبقي عدد 3 شقق في الدور التاني + الروف من 1 الي 10 لم يتم البدء في البند من 11 الي 20 لانتهاء اعمال الكهرباء والتوريدات- عصام عبد الموجود او إضافة مقاول",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "24",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال البازليون - لم يتم البدء مطلوب التوريد والاتفاق مع المقاول - لايوجد",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "25",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال الالوميتال - لم يتم البدء مطلوب التوريد والاتفاق مع المقاول - لايوجد",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "26",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال الدهانات - لم يتم البدء مطلوب الاتفاق مع المقاول - لايوجد",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "27",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال الصحي - متبقي تأسيس حمامات السطح + تكملة الصاعد للأنتهاء من مرحلة التأسيس فقط مطلوب تكملة التوريدات وحضور المقاول -  احمد لدبابي",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "28",
+    "site": "زهرة",
+    "description": "عمارة 272 - اعمال الكهرباء - جاري الانتهاء من ملاحظات وتعديلات علي اعمال التأسيس فقط - محمود عادل",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "29",
+    "site": "زهرة",
+    "description": "عمارة 281  - النجارة - جاري سقف الدور الثالث - حسن العشري",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "30",
+    "site": "زهرة",
+    "description": "عمارة 281 - الحدادة - سقف الدور الثالث بعد انتهاء النجارة وتوريد الحديد - يوسف محمد",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "31",
+    "site": "زهرة",
+    "description": "عمارة 302 - النجارة - أعمدة الدور الثالث - محمد رضوان",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "32",
+    "site": "زهرة",
+    "description": "عمارة 281 - الحدادة - أعمدة الدور الثالث بعد انتهاء النجارة وتوريد الحديد - يوسف محمد",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الدعاية",
+    "serial": "33",
+    "site": "زهرة",
+    "description": "فيديو احترافي للأعمال",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "34",
+    "site": "زهرة",
+    "description": "طلبية دهانات",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "35",
+    "site": "زهرة",
+    "description": "GRB",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "36",
+    "site": "زهرة",
+    "description": "مذكرة الدبابي (إيقاف اعمال)",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "37",
+    "site": "زهرة",
+    "description": "مذكرة الالوميتال مذكرة (أسعار بنود) - سكورين - GRB",
+    "status": "",
+    "owner": "م/علي",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "1",
+    "site": "غاز مصر",
+    "description": "مستخلص جاري أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "2",
+    "site": "غاز مصر",
+    "description": "ملحق عقد أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "3",
+    "site": "غاز مصر",
+    "description": "مستخلص ختامي أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "4",
+    "site": "غاز مصر",
+    "description": "جواب  الإعفاء  أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "5",
+    "site": "غاز مصر",
+    "description": "مستخلص جاري 4 البراجيل اعتيادي",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "6",
+    "site": "غاز مصر",
+    "description": "مستخلص جاري 4 البراجيل كهربا",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "7",
+    "site": "غاز مصر",
+    "description": "جواب أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "8",
+    "site": "غاز مصر",
+    "description": "استلام مستحقات مستخلص 3 أبو قرقاص",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "1",
+    "site": "ماستر جاس",
+    "description": "المقطم",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "3",
+    "site": "ماستر جاس",
+    "description": "الدفعة المقدمة \"أبو قرقاص\"",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "4",
+    "site": "ماستر جاس",
+    "description": "إستلام شيك الوفاء والامل  (بعد دفع القوة العاملة)",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "5",
+    "site": "ماستر جاس",
+    "description": "مستخلص الاعمال المستجدة اثر النبي",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "6",
+    "site": "ماستر جاس",
+    "description": "مستخلص أبو قرقاص جاري 1",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "إدارة التحصيل",
+    "serial": "7",
+    "site": "ماستر جاس",
+    "description": "تأمين ابتدائي العاشر من رمضان بعد تلافي الملحوظات",
+    "status": "",
+    "owner": "م/محمد رجب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "1",
+    "site": "مشروعات جديده",
+    "description": "الابنية التعليمية",
+    "status": "",
+    "owner": "م/احمد بهجت",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "2",
+    "site": "مشروعات جديده",
+    "description": "جيتس",
+    "status": "",
+    "owner": "م/احمد بهجت",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "3",
+    "site": "مشروعات جديده",
+    "description": "تنزانيا",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "4",
+    "site": "مشروعات جديده",
+    "description": "تشطيبات المول",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "5",
+    "site": "مشروعات جديده",
+    "description": "مبنى طاقة بنى سويف",
+    "status": "",
+    "owner": "م/ايهاب",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "6",
+    "site": "مشروعات جديده",
+    "description": "مبنى غاز مصر",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "7",
+    "site": "مشروعات جديده",
+    "description": "احمد عصام",
+    "status": "",
+    "owner": "م/احمد بهجت",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "8",
+    "site": "مشروعات جديده",
+    "description": "شبكات ايليت بالمير",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "م/احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "دراسة المشروعات الجديدة",
+    "serial": "9",
+    "site": "مشروعات جديده",
+    "description": "مشروع مستشفي قوص",
+    "status": "",
+    "owner": "",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "1",
+    "site": "نمق",
+    "description": "الانتهاء من طبقة الاحلال زون 1 (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "محمد عبدالمعطى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "2",
+    "site": "نمق",
+    "description": "صب عاديات زون 1 (تأخير من الأسبوع الماضي)",
+    "status": "",
+    "owner": "محمد عبدالمعطى",
+    "followup": "م/السيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "3",
+    "site": "نمق",
+    "description": "مستخلص مالك رقم 4 يشمل كميات التجميل والطريق",
+    "status": "",
+    "owner": "م/ سيد ربيع",
+    "followup": "م/ احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "4",
+    "site": "نمق",
+    "description": "إنهاء الحفر وتسليم قاع حفر زون 3",
+    "status": "",
+    "owner": "محمد عبد المعطي",
+    "followup": "م/ سيد ربيع",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "5",
+    "site": "نمق",
+    "description": "انهاء حساب المعدات واتخاذ موقف لنهو الأعمال بالمعدات",
+    "status": "",
+    "owner": "م/ سيد ربيع",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "إدارة المشتريات",
+    "serial": "1",
+    "site": "الحزام",
+    "description": "طلبية كرتونال",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "2",
+    "site": "الحزام",
+    "description": "طلبية حديد لمدة 20 يوم",
+    "status": "",
+    "owner": "م/ سيد ربيع",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "3",
+    "site": "الحزام",
+    "description": "كشف الاعمال مع بالمير",
+    "status": "",
+    "owner": "م/ سيد ربيع",
+    "followup": "م/ احمد بهجت",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة الهندسية",
+    "serial": "1",
+    "site": "البراجيل",
+    "description": "انهاء كشف الملحوظات وعمل تقرير",
+    "status": "",
+    "owner": "م/وليد",
+    "followup": "لواء / محمد عوده",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "1",
+    "site": "",
+    "description": "استكمال داتا المشاريع الخاصة بالDC",
+    "status": "",
+    "owner": "م/ ايهاب",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "2",
+    "site": "",
+    "description": "نموذج تقرير شئون إدارية يومي",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "3",
+    "site": "",
+    "description": "نموذج تقرير مخزني لكل موقع يومي",
+    "status": "",
+    "owner": "م/كريم",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "4",
+    "site": "",
+    "description": "تحديث بيانات البنك الأهلي المهندس",
+    "status": "",
+    "owner": "احمد فريد",
+    "followup": "م/ ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة المالية",
+    "serial": "5",
+    "site": "",
+    "description": "طلبات مرتبات شهر أكتوبر",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "م/ايهاب",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "1",
+    "site": "",
+    "description": "تصفية عهد حسين",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "2",
+    "site": "",
+    "description": "تصفية كامل العهد",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "3",
+    "site": "",
+    "description": "تقارير أ.احمد حمدي",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة المالية",
+    "serial": "1",
+    "site": "",
+    "description": "دفتر شيكات كيان",
+    "status": "",
+    "owner": "احمد فريد",
+    "followup": "QNB",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "4",
+    "site": "",
+    "description": "كشف حساب المقاول عصام",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "5",
+    "site": "",
+    "description": "كشف حساب المقاول سيد عنتر",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "6",
+    "site": "",
+    "description": "كشف حساب المقاول محمد امام لودر",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "7",
+    "site": "",
+    "description": "كشف حساب المقاول احمد سامي جي ار بي",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "8",
+    "site": "",
+    "description": "كشف حساب المقاول حسن العشري",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "9",
+    "site": "",
+    "description": "كشف حساب المقاول  محمد رضوان",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "10",
+    "site": "",
+    "description": "كشف حساب المقاول محمد سقالات",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "11",
+    "site": "",
+    "description": "كشف حساب المقاول صابر حسين",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "12",
+    "site": "",
+    "description": "كشف حساب المقاول عجوة",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "13",
+    "site": "",
+    "description": "كشف حساب المقاول سعد",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "14",
+    "site": "",
+    "description": "كشف حساب المقاول احمد تبارك",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "15",
+    "site": "",
+    "description": "كشف حساب الجرار",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "16",
+    "site": "",
+    "description": "ملخص استحقاقات شغل ماستر جاس",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "17",
+    "site": "",
+    "description": "كشف حساب محمود عمر",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "18",
+    "site": "",
+    "description": "كشف حساب سيد عنتر",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "19",
+    "site": "",
+    "description": "نموذج تقارير الحسابات",
+    "status": "",
+    "owner": "احمد حمدى",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الحسابات",
+    "serial": "20",
+    "site": "",
+    "description": "نموذج  تقارير الضرائب الشهري",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "5",
+    "site": "",
+    "description": "شهادة القيمة المضافة (كيان)",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "6",
+    "site": "",
+    "description": "شهادة تشييد وبناء",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "7",
+    "site": "",
+    "description": "تأمينات (كيان)",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "",
+    "notes": ""
+  },
+  {
+    "department": "الإدارة العليا",
+    "serial": "8",
+    "site": "",
+    "description": "فاتورة الكترونية (كيان)",
+    "status": "",
+    "owner": "عصام مكتب محاسبة",
+    "followup": "",
+    "notes": ""
+  }
+]

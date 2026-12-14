@@ -1,0 +1,97 @@
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from core.store import Store, fingerprint
+from core.import_preview import preview
+from core.exports import xlsx, pdf, prepare
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root/'db.sqlite3')
+        self.source = next(Path('.').glob('*.xlsx'))
+        self.parsed = preview(self.source)
+        self.store.commit_import(self.store.import_plan(self.parsed,fingerprint(self.source)))
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_durable_import_idempotency_and_totals(self):
+        store = Store(self.root/'db.sqlite3')
+        plan = store.import_plan(self.parsed,fingerprint(self.source))
+        self.assertTrue(plan['already_imported'])
+        store.commit_import(plan)
+        snap = store.snapshot('2026-08-13')
+        self.assertEqual(len(snap['rows']),77)
+        self.assertEqual(prepare(snap,'2026-08-13')[1],[None,139,144,153,156,165,138])
+
+    def test_save_atomic_conflict_and_invalid_values(self):
+        snap = self.store.snapshot('2026-08-13')
+        row = snap['rows'][0]
+        self.store.save('2026-08-13',[{'id':row['id'],'value':19}],snap['revision'])
+        with self.assertRaises(ValueError):
+            self.store.save('2026-08-13',[{'id':row['id'],'value':20}],snap['revision'])
+        snap = self.store.snapshot('2026-08-13')
+        with self.assertRaises(ValueError):
+            self.store.save('2026-08-13',[{'id':row['id'],'value':30},{'id':snap['rows'][1]['id'],'value':-3}],snap['revision'])
+        self.assertEqual(self.store.snapshot('2026-08-13')['rows'][0]['values'][6],19)
+
+    def test_add_monday_rollover_archive_and_alias(self):
+        snap = self.store.snapshot('2026-08-10')
+        self.store.manage({'kind':'party','name':'محمد أحمد','aliases':['أبو علي'],'revision':snap['revision']})
+        snap = self.store.snapshot('2026-08-10')
+        self.store.manage({'kind':'row','site_id':snap['sites'][0]['id'],'party_id':snap['parties'][0]['id'],'label':'محمد (نجارة)','day':'2026-08-10','revision':snap['revision']})
+        snap = self.store.snapshot('2026-08-10')
+        row = snap['rows'][-1]
+        self.assertEqual(row['values'],[0,0,0,None,None,None,None])
+        self.assertEqual(row['aliases'],['أبو علي'])
+        nxt = self.store.snapshot('2026-08-14')
+        self.assertEqual(len(nxt['rows']),78)
+        self.assertTrue(all(all(v is None for v in r['values']) for r in nxt['rows']))
+        self.store.manage({'kind':'archive','id':row['id'],'revision':nxt['revision']})
+        self.assertEqual(len(self.store.snapshot('2026-08-14')['rows']),77)
+        self.assertEqual(len(self.store.snapshot('2026-08-10')['rows']),78)
+
+    def test_xlsx_cutoff_and_roundtrip(self):
+        snap = self.store.snapshot('2026-08-10')
+        path = self.root/'report.xlsx'
+        path.write_bytes(xlsx(snap,'2026-08-10'))
+        result = preview(path)
+        self.assertEqual(result['database_id'],snap['database_id'])
+        self.assertEqual(result['daily'],[None,139,144,153,None,None,None])
+        self.assertEqual(result['rows'][0]['assignment_id'],snap['rows'][0]['assignment_id'])
+        plan = self.store.import_plan(result,fingerprint(path))
+        self.assertEqual(plan['additions'],0)
+        self.assertEqual(plan['updates'],0)
+        self.store.commit_import(plan)
+        self.assertEqual(self.store.snapshot('2026-08-13')['rows'][0]['values'][6],16)
+
+    def test_import_conflict_requires_review(self):
+        changed = preview(self.source)
+        changed['rows'][0]['values'][6] = 99
+        plan = self.store.import_plan(changed,'changed-hash')
+        self.assertEqual(len(plan['conflicts']),1)
+        with self.assertRaises(ValueError):
+            self.store.commit_import(plan)
+        self.store.commit_import(plan,overwrite=True)
+        self.assertEqual(self.store.snapshot('2026-08-13')['rows'][0]['values'][6],99)
+
+    def test_backup_restore_preserves_original(self):
+        backup = self.store.backup(self.root/'backups')
+        snap = self.store.snapshot('2026-08-13')
+        self.store.save('2026-08-13',[{'id':snap['rows'][0]['id'],'value':999}],snap['revision'])
+        self.store.restore(backup,self.root/'backups')
+        self.assertEqual(self.store.snapshot('2026-08-13')['rows'][0]['values'][6],16)
+        self.assertEqual(len(list((self.root/'backups').glob('*.sqlite3'))),2)
+
+    def test_pdf_is_real_pdf(self):
+        data = pdf(self.store.snapshot('2026-08-13'),'2026-08-13')
+        self.assertTrue(data.startswith(b'%PDF-'))
+        self.assertGreater(len(data),10000)
+
+
+if __name__ == '__main__':
+    unittest.main()

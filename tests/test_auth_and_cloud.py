@@ -1,0 +1,102 @@
+"""Tests for SQL translation, RBAC authentication, and WSGI cloud/auth mode."""
+import io
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from wsgiref.util import setup_testing_defaults
+
+from core import auth
+from core.db import translate_sql_for_postgres
+from core.store import Store
+from core.wsgi_app import create_wsgi_app
+
+
+class CloudAndAuthTests(unittest.TestCase):
+    def test_postgres_sql_translation_preserves_literals(self):
+        sql = "INSERT OR IGNORE INTO sites(id,name,owner_id) VALUES(?,'a?b',?)"
+        out = translate_sql_for_postgres(sql)
+        self.assertIn("'a?b'", out)
+        self.assertTrue(out.endswith('ON CONFLICT DO NOTHING'))
+        self.assertEqual(out.count('%s'), 2)
+
+        q = translate_sql_for_postgres('SELECT 1 FROM sites WHERE name=? AND owner_id IS ?')
+        self.assertIn('owner_id IS NOT DISTINCT FROM %s', q)
+
+    def test_rbac_auth_and_wsgi_enforcement(self):
+        with TemporaryDirectory() as temp:
+            prev_auth = os.environ.get('KAYAN_REQUIRE_AUTH')
+            os.environ['KAYAN_REQUIRE_AUTH'] = '1'
+            try:
+                app = create_wsgi_app(Path(temp), seed=False)
+                store = Store(Path(temp) / 'kayan.sqlite3')
+
+                def call(method, path, body=None, cookie=None, csrf=None):
+                    env = {}
+                    setup_testing_defaults(env)
+                    env['REQUEST_METHOD'] = method
+                    env['PATH_INFO'] = path
+                    raw = json.dumps(body).encode('utf-8') if body is not None else b''
+                    env['wsgi.input'] = io.BytesIO(raw)
+                    env['CONTENT_LENGTH'] = str(len(raw))
+                    if cookie:
+                        env['HTTP_COOKIE'] = f'kayan_session={cookie}'
+                    if csrf:
+                        env['HTTP_X_KAYAN_TOKEN'] = csrf
+                    captured = {}
+
+                    def start_response(status, headers):
+                        captured['status'] = int(status.split()[0])
+                        captured['headers'] = headers
+
+                    chunks = b''.join(app(env, start_response))
+                    return captured['status'], captured['headers'], json.loads(chunks.decode('utf-8'))
+
+                # 1. Unauthenticated access is blocked
+                st, _, _ = call('GET', '/api/state')
+                self.assertEqual(st, 401)
+
+                # 2. Admin login succeeds and gets session cookie + CSRF token
+                st, hdrs, res = call('POST', '/api/auth/login', {'username': 'admin', 'password': os.environ.get('KAYAN_ADMIN_PASS', 'Kayan@2026')})
+                self.assertEqual(st, 200)
+                self.assertTrue(res['ok'])
+                cookie_val = next(v.split('kayan_session=', 1)[1].split(';', 1)[0] for k, v in hdrs if k == 'Set-Cookie')
+                csrf = res['user']['csrf_token']
+
+                # 3. Admin can create a viewer user
+                st, _, ures = call('POST', '/api/auth/users', {
+                    'username': 'viewer1',
+                    'display_name': 'مراقب',
+                    'password': 'pass1234',
+                    'role_id': 'viewer',
+                    'active': True,
+                }, cookie=cookie_val, csrf=csrf)
+                self.assertEqual(st, 200)
+                self.assertTrue(ures['ok'])
+
+                # 4. Viewer can read state, but is forbidden (403) from writing/managing
+                st, vhdrs, vres = call('POST', '/api/auth/login', {'username': 'viewer1', 'password': 'pass1234'})
+                self.assertEqual(st, 200)
+                vcookie = next(v.split('kayan_session=', 1)[1].split(';', 1)[0] for k, v in vhdrs if k == 'Set-Cookie')
+                vcsrf = vres['user']['csrf_token']
+
+                st, _, _ = call('GET', '/api/state', cookie=vcookie)
+                self.assertEqual(st, 200)
+
+                st, _, _ = call('POST', '/api/manage', {'kind': 'organization', 'name': 'X'}, cookie=vcookie, csrf=vcsrf)
+                self.assertEqual(st, 403)
+
+                # 5. Grant extra permission to viewer and verify custom role creation
+                auth.save_role(store, {'id': 'supervisor', 'label': 'مشرف', 'level': 55, 'permissions': ['sites:read', 'sites:write']})
+                snap = auth.snapshot(store)
+                self.assertTrue(any(r['id'] == 'supervisor' for r in snap['roles']))
+            finally:
+                if prev_auth is None:
+                    os.environ.pop('KAYAN_REQUIRE_AUTH', None)
+                else:
+                    os.environ['KAYAN_REQUIRE_AUTH'] = prev_auth
+
+
+if __name__ == '__main__':
+    unittest.main()

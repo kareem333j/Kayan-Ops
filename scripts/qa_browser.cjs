@@ -1,0 +1,25 @@
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('C:/Users/DELL/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+(async()=>{
+ const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p=>fs.existsSync(p));
+ const browser = await chromium.launch({headless:true,executablePath});
+ const page = await browser.newPage({viewport:{width:1500,height:1000}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8765');
+ await page.waitForSelector('[data-row]');
+ console.log('Rows',await page.locator('[data-row]').count());
+ await page.screenshot({path:'docs/desktop-preview.png',fullPage:true});
+ await page.locator('#search').fill('صالح');
+ console.log('Search matches',await page.locator('[data-row]').count());
+ await page.locator('#search').fill('');
+ await page.locator('#weeklyTab').click();
+ await page.screenshot({path:'docs/weekly-preview.png',fullPage:true});
+ await page.locator('#dailyTab').click();
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'docs/mobile-preview.png',fullPage:true});
+ console.log('Horizontal overflow',await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
+ console.log('JS errors',errors);
+ await browser.close();
+ if(errors.length)process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,207 @@
+"""One report dataset, two local export formats."""
+from collections import OrderedDict
+from io import BytesIO
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+DAYS = ('الجمعة','السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس')
+
+
+def prepare(snapshot, cutoff, site_id=None, owner_id=None):
+    if cutoff not in snapshot['days']:
+        raise ValueError('تاريخ التقرير خارج الأسبوع')
+    limit = snapshot['days'].index(cutoff)
+    sites = {s['id']: s for s in snapshot['sites']}
+    groups = OrderedDict()
+    for row in snapshot['rows']:
+        if site_id and row['site_id'] != site_id:
+            continue
+        if owner_id and (sites[row['site_id']]['owner_id'] or 'none') != owner_id:
+            continue
+        row = {**row, 'values': [(0 if v is None else v) if i <= limit else None for i,v in enumerate(row['values'])]}
+        groups.setdefault((row['site_id'],row['owner'],row['site']),[]).append(row)
+    if not groups:
+        raise ValueError('لا توجد صفوف لتصديرها')
+    rows = [r for group in groups.values() for r in group]
+    daily = [sum(r['values'][i] or 0 for r in rows) if any(r['values'][i] is not None for r in rows) else None for i in range(7)]
+    return groups,daily
+
+
+def xlsx(snapshot, cutoff, site_id=None, owner_id=None):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter as letter
+    groups,daily = prepare(snapshot,cutoff,site_id,owner_id)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'متابعه قوه المقاولين'
+    ws.sheet_view.rightToLeft = True
+    ws.freeze_panes = 'D4'
+    ws.merge_cells('A1:R1')
+    ws['A1'] = f"قوة المواقع والمعدات | {snapshot['week']} إلى {snapshot['days'][-1]} | حتى {cutoff}"
+    for col,label in [('A','الجهه المالكه للمشروع'),('B','المشروع'),('C','مقاولين متعاقدين للاعمال'),('R','الإجمالي الأسبوعي')]:
+        ws.merge_cells(f'{col}2:{col}3')
+        ws[f'{col}2'] = label
+    for i,(day,name) in enumerate(zip(snapshot['days'],DAYS)):
+        col = 4+i*2
+        ws.merge_cells(start_row=2,start_column=col,end_row=2,end_column=col+1)
+        ws.cell(2,col,name+'\n'+day.replace('-','/'))
+        ws.cell(3,col,'العدد')
+        ws.cell(3,col+1,'إجمالي الموقع')
+    ws['S1'] = 'kayan:v1:'+snapshot['database_id']
+    ws.column_dimensions['S'].hidden = True
+    for col,width in [('A',18),('B',22),('C',37)]:
+        ws.column_dimensions[col].width = width
+    for col in range(4,19):
+        ws.column_dimensions[letter(col)].width = 9
+    cached = {}
+    current = 4
+    for (_,owner,site),rows in groups.items():
+        first,last = current,current+len(rows)-1
+        for offset,row in enumerate(rows):
+            r = current+offset
+            # Force user supplied labels to text, preventing formula injection.
+            ws.cell(r,3,row['label']).data_type = 's'
+            ws.cell(r,19,row['assignment_id']).data_type = 's'
+            for i,value in enumerate(row['values']):
+                if value is not None:
+                    ws.cell(r,4+i*2,value)
+        ws.cell(first,1,owner).data_type = 's'
+        ws.cell(first,2,site).data_type = 's'
+        for col in [1,2,5,7,9,11,13,15,17,18]:
+            if last > first:
+                ws.merge_cells(start_row=first,end_row=last,start_column=col,end_column=col)
+        for i in range(7):
+            c = letter(4+i*2)
+            rng = f'{c}{first}:{c}{last}'
+            ws.cell(first,5+i*2,f'=IF(COUNT({rng})=0,"",SUM({rng}))')
+            vals = [r['values'][i] for r in rows if r['values'][i] is not None]
+            cached[f'{letter(5+i*2)}{first}'] = sum(vals) if vals else None
+        refs = ','.join(f'{letter(c)}{first}' for c in range(5,18,2))
+        ws.cell(first,18,f'=IF(COUNT({refs})=0,"",SUM({refs}))')
+        vals = [v for r in rows for v in r['values'] if v is not None]
+        cached[f'R{first}'] = sum(vals) if vals else None
+        current = last+1
+    ws.merge_cells(start_row=current,end_row=current,start_column=1,end_column=3)
+    ws.cell(current,1,'الإجمالي')
+    for i in range(7):
+        c = 4+i*2
+        source = f'{letter(c)}4:{letter(c)}{current-1}'
+        ws.merge_cells(start_row=current,end_row=current,start_column=c,end_column=c+1)
+        ws.cell(current,c,f'=IF(COUNT({source})=0,"",SUM({source}))')
+        cached[f'{letter(c)}{current}'] = daily[i]
+    refs = ','.join(f'{letter(c)}{current}' for c in range(4,17,2))
+    ws.cell(current,18,f'=IF(COUNT({refs})=0,"",SUM({refs}))')
+    cached[f'R{current}'] = sum(v or 0 for v in daily) if any(v is not None for v in daily) else None
+    thin = Side(style='thin',color='CCD7E1')
+    for row in ws.iter_rows(min_row=1,max_row=current,max_col=18):
+        for cell in row:
+            head = cell.row <= 3 or cell.row == current
+            cell.font = Font(name='Arial',size=11 if cell.row>1 else 15,bold=head,color='FFFFFF' if head else '14293E')
+            cell.fill = PatternFill('solid',fgColor='163B50' if head else ('F0F6FA' if cell.row%2==0 else 'FFFFFF'))
+            cell.alignment = Alignment(horizontal='center',vertical='center',wrap_text=True,readingOrder=2)
+            cell.border = Border(left=thin,right=thin,top=thin,bottom=thin)
+    for r in range(4,current+1):
+        ws.row_dimensions[r].height = 29
+    for r,height in [(1,36),(2,42),(3,28)]:
+        ws.row_dimensions[r].height = height
+    ws.print_title_rows = '1:3'
+    ws.print_area = f'A1:R{current}'
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.oddFooter.center.text = 'Page &P / &N'
+    stream = BytesIO()
+    wb.save(stream)
+    # Supply accurate cached formula values for viewers that do not recalculate.
+    import zipfile
+    import xml.etree.ElementTree as ET
+    ns = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    output = BytesIO()
+    with zipfile.ZipFile(stream) as source, zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            content = source.read(item.filename)
+            if item.filename == 'xl/worksheets/sheet1.xml':
+                root = ET.fromstring(content)
+                for cell in root.iter(ns+'c'):
+                    if cell.get('r') in cached:
+                        value = cached[cell.get('r')]
+                        node = cell.find(ns+'v')
+                        if node is None:
+                            node = ET.SubElement(cell, ns+'v')
+                        if value is None:
+                            cell.set('t','str')
+                            node.text = None
+                        else:
+                            cell.attrib.pop('t',None)
+                            node.text = str(value)
+                content = ET.tostring(root,encoding='utf-8',xml_declaration=True)
+            target.writestr(item,content)
+    return output.getvalue()
+
+
+def pdf(snapshot, cutoff, site_id=None, owner_id=None):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4,landscape
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import SimpleDocTemplate,LongTable,TableStyle,Paragraph
+    from reportlab.lib.styles import ParagraphStyle
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    groups,daily = prepare(snapshot,cutoff,site_id,owner_id)
+    font = next((p for p in [Path('C:/Windows/Fonts/arial.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()),None)
+    if not font:
+        raise ValueError('خط عربي غير متاح لتصدير PDF')
+    if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('KayanArabic',str(font)))
+    def ar(value):
+        return get_display(arabic_reshaper.reshape(str(value)))
+    style = ParagraphStyle('Arabic',fontName='KayanArabic',fontSize=10,leading=15,alignment=2)
+    def para(value,limit=34):
+        lines,line = [],''
+        for word in str(value).split():
+            if len(line)+len(word)>limit and line:
+                lines.append(line)
+                line = ''
+            line = (line+' '+word).strip()
+        if line:
+            lines.append(line)
+        return Paragraph('<br/>'.join(escape(ar(line)) for line in lines),style)
+    stream = BytesIO()
+    doc = SimpleDocTemplate(stream,pagesize=landscape(A4),rightMargin=24,leftMargin=24,topMargin=68,bottomMargin=32)
+    header = [ar('الأسبوع')]+[ar(DAYS[i])+'\n'+snapshot['days'][i][5:] for i in reversed(range(7))]+[ar('الصف / المقاول / المعدة')]
+    rows = [header]
+    commands = [('FONTNAME',(0,0),(-1,-1),'KayanArabic'),('FONTSIZE',(0,0),(-1,-1),10),('LEADING',(0,0),(-1,-1),15),
+       ('ALIGN',(0,0),(-1,-1),'CENTER'),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('GRID',(0,0),(-1,-1),0.4,colors.HexColor('#CCD7E1')),
+       ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#163B50')),('TEXTCOLOR',(0,0),(-1,0),colors.white),
+       ('TOPPADDING',(0,0),(-1,-1),6),('BOTTOMPADDING',(0,0),(-1,-1),6)]
+    for (_,owner,site),group in groups.items():
+        idx = len(rows)
+        rows.append([para((owner+' / ' if owner else '')+site,95)]+['']*8)
+        commands += [('SPAN',(0,idx),(-1,idx)),('BACKGROUND',(0,idx),(-1,idx),colors.HexColor('#DDECF1')),('NOSPLIT',(0,idx),(-1,idx+1))]
+        for row in group:
+            values = row['values']
+            total = sum(v or 0 for v in values) if any(v is not None for v in values) else ''
+            rows.append([total]+[v if v is not None else '' for v in reversed(values)]+[para(row['label'])])
+        totals = [sum(r['values'][i] or 0 for r in group) if any(r['values'][i] is not None for r in group) else '' for i in range(7)]
+        idx = len(rows)
+        rows.append([sum(v or 0 for v in totals)]+list(reversed(totals))+[ar('إجمالي الموقع')])
+        commands.append(('BACKGROUND',(0,idx),(-1,idx),colors.HexColor('#EDF3F7')))
+    rows.append([sum(v or 0 for v in daily)]+[v if v is not None else '' for v in reversed(daily)]+[ar('الإجمالي العام')])
+    commands += [('BACKGROUND',(0,-1),(-1,-1),colors.HexColor('#163B50')),('TEXTCOLOR',(0,-1),(-1,-1),colors.white)]
+    table = LongTable(rows,colWidths=[55]+[63]*7+[297],repeatRows=1,hAlign='CENTER')
+    table.setStyle(TableStyle(commands))
+    def page_header(c,document):
+        c.setTitle('قوة المواقع والمعدات')
+        c.setFont('KayanArabic',17)
+        c.setFillColor(colors.HexColor('#163B50'))
+        c.drawRightString(817,561,ar('قوة المواقع والمعدات'))
+        c.setFont('KayanArabic',10)
+        c.drawRightString(817,539,ar(f"الأسبوع {snapshot['week']} إلى {snapshot['days'][-1]} | البيانات حتى {cutoff}"))
+        c.drawString(26,18,str(document.page))
+        c.drawRightString(817,18,ar('غير المدخل حتى تاريخ التقرير يظهر صفرًا | الأيام التالية للتقرير فارغة'))
+    doc.build([table],onFirstPage=page_header,onLaterPages=page_header)
+    return stream.getvalue()

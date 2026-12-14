@@ -1,0 +1,7 @@
+openpyxl==3.1.5
+reportlab==4.4.10
+arabic-reshaper==3.0.0
+python-bidi==0.6.7
+Pillow==12.3.0
+psycopg[binary]==3.2.6
+tzdata

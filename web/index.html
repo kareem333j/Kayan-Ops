@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كيان | قوة المواقع والمعدات</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=10">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&amp;display=swap" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
+<script src="/auth.js?v=1" defer></script><script src="/app.js?v=3" defer></script><script src="/fleet.js?v=2" defer></script><script src="/site-reports.js?v=3" defer></script></head>
+<body>
+<link rel="stylesheet" href="/works.css?v=10"><script src="/works.js?v=10" defer></script>
+<aside class="sidebar">
+  <div class="brand">
+    <img src="/assets/logo_white.svg" alt="كيان" class="brand-logo">
+    <small class="brand-sub">إدارة قوة المواقع والمعدات</small>
+  </div>
+  <div class="nav-caption">مساحة العمل</div>
+  <button class="nav active" id="navWork"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>قوة المواقع</span></button>
+  <button class="nav" id="navSiteReports"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span><span>تقرير أعمال موقع</span></button>
+  <div class="nav-caption nav-caption-sep">الإدارة والبيانات</div>
+  <button class="nav" id="navManage"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span><span>الجهات والمواقع والصفوف</span></button>
+  <button class="nav" id="navImport"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span><span>استيراد ملف Excel</span></button>
+  <button class="nav" id="navHistory"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></span><span>سجل التعديلات</span></button>
+  <div class="sidebar-bottom">
+    <span class="local-label">نسخة محلية على جهازك</span>
+    <button class="nav" id="backup"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span>نسخة احتياطية</span></button>
+    <button class="nav" id="restore"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span><span>استعادة نسخة</span></button>
+    <p>الأسبوع يبدأ الجمعة<br>وينتهي الخميس</p>
+  </div>
+</aside>
+<main>
+<header class="topbar"><span>متابعة التنفيذ <span class="divider">/</span> قوة المواقع</span><span class="save-state" id="saveState">جارٍ التحميل…</span></header>
+<section class="page-heading"><div><p class="eyebrow">التسجيل اليومي</p><h1>قوة المواقع والمعدات</h1><p id="weekLabel">العمالة والمقاولون والمعدات في سجل واحد</p></div><div class="heading-actions"><button class="button primary" id="siteExport">تصدير موقع ↓</button><button class="button secondary" id="rangeExport">تصدير نطاق ↓</button><button class="button secondary" id="excel">تصدير Excel ↓</button><button class="button secondary" id="pdf">تصدير PDF ↓</button></div></section>
+<section class="period-panel"><div class="date-control"><label for="date">تاريخ التسجيل</label><input type="date" id="date"></div><div class="days" id="days"></div><button class="button secondary" id="newWeek">الأسبوع التالي ←</button></section>
+<section class="metrics"><article><span>إجمالي اليوم المختار</span><strong id="todayTotal">—</strong><small>مجموع أعداد الصفوف المعروضة</small></article><article><span>إجمالي الأسبوع حتى اليوم</span><strong id="weekTotal">—</strong><small>مجموع الأعداد اليومية</small></article><article><span>اكتمل تسجيل اليوم</span><strong id="completion">—</strong><small id="missing">من الصفوف المعروضة</small></article><article><span>المواقع المعروضة</span><strong id="siteCount">—</strong><small>الجهة اختيارية لكل موقع</small></article></section>
+<section class="workspace"><div class="workspace-top"><div class="tabs" role="tablist" aria-label="طريقة العرض"><button class="tab selected" id="dailyTab" role="tab" aria-selected="true">إدخال اليوم</button><button class="tab" id="weeklyTab" role="tab" aria-selected="false">عرض الأسبوع</button></div><button class="button primary" id="addRow">＋ إضافة صف</button></div><div class="filters"><div class="search"><span>⌕</span><input id="search" type="search" placeholder="ابحث بالاسم، اسم الشهرة أو التخصص…" aria-label="البحث بالاسم أو الشهرة"></div><select id="owner" aria-label="فلتر الجهة"><option value="">كل الجهات</option></select><select id="site" aria-label="فلتر الموقع"><option value="">كل المواقع</option></select></div><p class="keyboard-hint" id="keyboardHint">تنقل سريع: Enter أو Tab للصف التالي · Shift + Enter أو Shift + Tab للسابق · ↑ ↓ للتنقل · Ctrl + Home / End لأول وآخر صف · Ctrl + S للحفظ</p><div class="table-wrap" id="table"><div class="empty">جارٍ تحميل البيانات…</div></div><div class="table-footer"><span id="rowCount"></span><span>الخانات غير المدخلة تظهر بصفر حتى التاريخ المختار، وفي التصدير أيضًا</span></div></section>
+<div class="bottom-bar"><div><strong id="pendingLabel">كل التغييرات محفوظة</strong><small>التصدير حسب الجهة والموقع والتاريخ المختار؛ البحث يخص العرض فقط.</small></div><div><button class="button secondary" id="discard" disabled>إلغاء التعديلات</button><button class="button primary" id="save" disabled>حفظ الأعداد</button></div></div>
+<section id="siteReportsPanel" class="site-reports-panel" hidden>
+<header class="topbar"><span>متابعة التنفيذ <span class="divider">/</span> تقرير أعمال موقع</span></header>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">تقارير المواقع</p>
+        <h1>تقرير الأعمال اليومي</h1>
+        <p>إصدار تقرير مدعم بالصور للأعمال اليومية في المواقع</p>
+    </div>
+</div>
+<form id="siteReportForm" class="report-form workspace">
+    <div class="form-grid">
+        <div class="field">
+            <label for="reportDate">تاريخ التقرير</label>
+            <input type="date" id="reportDate" required>
+        </div>
+        <div class="field">
+            <label for="reportSiteName">اسم الموقع</label>
+            <select id="reportSiteName" required><option value="">اختر الموقع...</option></select>
+        </div>
+        <div class="field full">
+            <label for="reportDetails">تفاصيل الأعمال</label>
+            <textarea id="reportDetails" rows="6" placeholder="أدخل تفاصيل الأعمال (كل سطر يعتبر نقطة في التقرير)..." required></textarea>
+        </div>
+        <div class="field full">
+            <label>صور الأعمال (بحد أقصى 6 صور)</label>
+            <div class="image-upload-grid" id="imageUploadGrid">
+                <label class="image-upload-slot"><input type="file" accept="image/*" class="report-img" hidden><div class="slot-content"><span>＋ أضف صورة</span></div></label>
+            </div>
+            <small>سيتم تصغير الصور تلقائياً لتناسب حجم الطباعة</small>
+        </div>
+    </div>
+    <div class="form-actions report-actions">
+        <button type="button" class="button secondary-dark" id="previewReportBtn">معاينة التقرير</button>
+        <button type="submit" class="button primary" id="generateReportBtn">إنشاء وطباعة PDF ↓</button>
+    </div>
+</form>
+  <dialog aria-labelledby="previewTitle" id="previewModal" class="preview-modal">
+    <div class="modal-head">
+        <h2 id="previewTitle">معاينة التقرير</h2>
+        <button type="button" class="icon-button" onclick="document.getElementById('previewModal').close()" aria-label="إغلاق">×</button>
+    </div>
+    <iframe id="previewIframe" class="preview-iframe"></iframe>
+</dialog>
+</section>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle"></h2><button id="closeModal" class="icon-button" aria-label="إغلاق">×</button></div><div id="modalBody"></div></dialog>
+<input type="file" accept=".xlsx" id="importFile" hidden><input type="file" accept=".sqlite3" id="restoreFile" hidden><div id="toast" role="status" aria-live="polite"></div>
+</body></html>
