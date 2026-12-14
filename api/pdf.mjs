@@ -29,8 +29,7 @@ export default async function handler(req, res) {
 
     const executablePath = await chromium.executablePath();
     browser = await puppeteer.launch({
-      args: puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
-      defaultViewport: chromium.defaultViewport,
+      args: chromium.args,
       executablePath,
       headless: 'shell',
     });
