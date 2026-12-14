@@ -26,6 +26,7 @@ STATUS_TEXT = {
     403: '403 Forbidden',
     404: '404 Not Found',
     500: '500 Internal Server Error',
+    503: '503 Service Unavailable',
 }
 
 STATIC_WEB = {
@@ -145,11 +146,24 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         tok = get_cookie_token(environ)
         return auth.resolve_session(store, tok)
 
-    def check_access(environ, user, perm=None, write=False):
+    def check_access(environ, user, perm=None, write=False, page=None):
         auth_required = require_auth_mode()
+        settings = auth.get_system_settings(store)
+        is_admin = bool(user and user.get('role_id') == 'admin')
+
         if auth_required:
             if not user:
+                if settings.get('maintenance_mode'):
+                    return 503, settings.get('maintenance_message')
                 return 401, 'يجب تسجيل الدخول أولًا'
+            if settings.get('maintenance_mode') and not is_admin:
+                return 503, settings.get('maintenance_message')
+            if page and page in auth.get_hidden_pages(settings, user):
+                return 403, settings.get('hidden_page_message')
+            if settings.get('read_only_mode') and write and not is_admin:
+                return 403, 'النظام في وضع القراءة فقط حاليًا من قِبل الإدارة'
+            if not settings.get('allow_exports', True) and perm and perm.endswith(':export') and not is_admin:
+                return 403, 'تم إيقاف التصدير مؤقتًا من قِبل الإدارة'
             if perm and not auth.has_permission(user, perm):
                 return 403, 'ليست لديك صلاحية لتنفيذ هذا الإجراء'
             if write:
@@ -158,6 +172,12 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     return 403, 'أعد تحميل الصفحة قبل الحفظ'
             return None
         # Local non-auth mode preserves existing Host/Origin/X-Kayan-Token behavior.
+        if user and settings.get('maintenance_mode') and not is_admin:
+            return 503, settings.get('maintenance_message')
+        if user and page and page in auth.get_hidden_pages(settings, user):
+            return 403, settings.get('hidden_page_message')
+        if user and settings.get('read_only_mode') and write and not is_admin:
+            return 403, 'النظام في وضع القراءة فقط حاليًا من قِبل الإدارة'
         if user and perm and not auth.has_permission(user, perm):
             return 403, 'ليست لديك صلاحية لتنفيذ هذا الإجراء'
         if write:
@@ -198,10 +218,21 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
 
             # --- Auth endpoints ---
             if method == 'GET' and path == '/api/auth/me':
+                settings = auth.get_system_settings(store)
                 return build_response(start_response, {
                     'authenticated': bool(user),
                     'require_auth': require_auth_mode(),
                     'user': user,
+                    'system_settings': {
+                        'maintenance_mode': settings['maintenance_mode'],
+                        'maintenance_message': settings['maintenance_message'],
+                        'read_only_mode': settings['read_only_mode'],
+                        'allow_exports': settings['allow_exports'],
+                        'allow_site_reports': settings['allow_site_reports'],
+                        'system_notice': settings['system_notice'],
+                        'hidden_pages': auth.get_hidden_pages(settings, user),
+                        'hidden_page_message': settings['hidden_page_message'],
+                    },
                 })
 
             if method == 'POST' and path == '/api/auth/login':
@@ -215,21 +246,32 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                 cookie_hdr = make_session_cookie('', max_age=0, secure=is_https)
                 return build_response(start_response, {'ok': True}, extra_headers=[cookie_hdr])
 
-            if path in ('/api/auth/users', '/api/auth/roles'):
+            if path in ('/api/auth/users', '/api/auth/roles', '/api/auth/settings'):
                 denied = check_access(environ, user, 'users:manage', write=(method == 'POST'))
                 if denied:
                     return build_response(start_response, {'error': denied[1]}, status=denied[0])
                 if method == 'GET' and path == '/api/auth/users':
                     return build_response(start_response, {**auth.snapshot(store), 'token': csrf_token})
+                if method == 'GET' and path == '/api/auth/settings':
+                    snap = auth.snapshot(store)
+                    return build_response(start_response, {
+                        'settings': auth.get_system_settings(store),
+                        'pages_catalog': auth.PAGES_CATALOG,
+                        'roles': snap['roles'],
+                        'users': snap['users'],
+                        'token': csrf_token,
+                    })
                 body = json.loads(read_body(environ).decode('utf-8'))
                 if path == '/api/auth/users':
                     return build_response(start_response, auth.save_user(store, body, actor=user))
+                if path == '/api/auth/settings':
+                    return build_response(start_response, auth.save_system_settings(store, body))
                 return build_response(start_response, auth.save_role(store, body))
 
             # --- GET API endpoints ---
             if method == 'GET':
                 if path == '/api/state':
-                    denied = check_access(environ, user, 'sites:read')
+                    denied = check_access(environ, user, 'sites:read', page='sites')
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     with store.connect() as db:
@@ -247,14 +289,14 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     })
 
                 if path == '/api/works':
-                    denied = check_access(environ, user, 'works:read')
+                    denied = check_access(environ, user, 'works:read', page='works')
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     return build_response(start_response, {**work_register.snapshot(store), 'token': csrf_token})
 
                 if path == '/api/fleet' or path.startswith('/api/fleet/export/'):
                     perm = 'fleet:export' if path.startswith('/api/fleet/export/') else 'fleet:read'
-                    denied = check_access(environ, user, perm)
+                    denied = check_access(environ, user, perm, page='fleet')
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     result = fleet.snapshot(store, query.get('vehicle'), query.get('start'), query.get('end'))
@@ -270,7 +312,7 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                                           filename=f'تقرير-صيانة-السيارات-{date.today()}.{fmt}')
 
                 if path == '/api/history':
-                    denied = check_access(environ, user, 'history:read')
+                    denied = check_access(environ, user, 'history:read', page='history')
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
                     return build_response(start_response, store.history())

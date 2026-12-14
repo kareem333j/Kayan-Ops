@@ -24,6 +24,26 @@ PERMISSIONS = {
     'users:manage': 'إدارة المستخدمين ومستويات الصلاحيات',
 }
 
+PAGES_CATALOG = {
+    'sites': 'قوة المواقع والمعدات',
+    'works': 'جدول الأعمال والمتابعة',
+    'fleet': 'السيارات والصيانة',
+    'site_reports': 'تقرير أعمال موقع',
+    'history': 'سجل التعديلات',
+}
+
+DEFAULT_SETTINGS = {
+    'maintenance_mode': False,
+    'maintenance_message': 'النظام متوقف حاليًا للصيانة والتحديث من قِبل الإدارة. يرجى المحاولة لاحقًا.',
+    'read_only_mode': False,
+    'allow_exports': True,
+    'allow_site_reports': True,
+    'system_notice': '',
+    'hidden_pages_by_role': {},
+    'hidden_pages_by_user': {},
+    'hidden_page_message': 'هذه الصفحة غير متاحة لحسابك حاليًا. تواصل مع مدير النظام.',
+}
+
 DEFAULT_ROLES = [
     ('admin', 'مدير النظام', 100, ['*']),
     ('manager', 'مدير تشغيل', 70, [
@@ -159,6 +179,9 @@ def login(store, username, password):
             raise ValueError('اسم المستخدم أو كلمة المرور غير صحيحة')
         if not row['active']:
             raise ValueError('تم تعطيل هذا الحساب؛ تواصل مع مدير النظام')
+        settings = _read_settings(db)
+        if settings.get('maintenance_mode') and row['role_id'] != 'admin':
+            raise ValueError(settings.get('maintenance_message') or DEFAULT_SETTINGS['maintenance_message'])
         raw_token = secrets.token_urlsafe(32)
         csrf_token = secrets.token_urlsafe(24)
         now = _now_iso()
@@ -366,3 +389,73 @@ def temp_get(store, tid, kind=None, delete=False):
         if delete:
             db.execute('DELETE FROM temp_store WHERE id = ?', (tid,))
         return json.loads(row['payload'])
+
+
+def _read_settings(db):
+    row = db.execute("SELECT value FROM meta WHERE key = 'system_settings'").fetchone()
+    if not row:
+        return dict(DEFAULT_SETTINGS)
+    try:
+        stored = json.loads(row['value'] or '{}')
+    except Exception:
+        stored = {}
+    merged = dict(DEFAULT_SETTINGS)
+    for k, v in stored.items():
+        if k in DEFAULT_SETTINGS:
+            merged[k] = v
+    return merged
+
+
+def get_system_settings(store):
+    with store.lock, store.connect() as db:
+        return _read_settings(db)
+
+
+def save_system_settings(store, data):
+    clean = dict(DEFAULT_SETTINGS)
+    clean['maintenance_mode'] = bool(data.get('maintenance_mode'))
+    clean['maintenance_message'] = str(data.get('maintenance_message') or DEFAULT_SETTINGS['maintenance_message']).strip()[:500]
+    clean['read_only_mode'] = bool(data.get('read_only_mode'))
+    clean['allow_exports'] = bool(data.get('allow_exports', True))
+    clean['allow_site_reports'] = bool(data.get('allow_site_reports', True))
+    clean['system_notice'] = str(data.get('system_notice') or '').strip()[:500]
+    clean['hidden_page_message'] = str(data.get('hidden_page_message') or DEFAULT_SETTINGS['hidden_page_message']).strip()[:500]
+
+    by_role = {}
+    for role_id, pages in (data.get('hidden_pages_by_role') or {}).items():
+        if role_id == 'admin':
+            continue
+        valid = [p for p in (pages or []) if p in PAGES_CATALOG]
+        if valid:
+            by_role[str(role_id)] = valid
+    clean['hidden_pages_by_role'] = by_role
+
+    by_user = {}
+    for user_id, pages in (data.get('hidden_pages_by_user') or {}).items():
+        valid = [p for p in (pages or []) if p in PAGES_CATALOG]
+        if valid:
+            by_user[str(user_id)] = valid
+    clean['hidden_pages_by_user'] = by_user
+
+    with store.mutation() as db:
+        db.execute(
+            "INSERT INTO meta(key, value) VALUES('system_settings', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(clean, ensure_ascii=False),),
+        )
+        store.audit(db, 'تعديل إعدادات النظام', {
+            'maintenance_mode': clean['maintenance_mode'],
+            'read_only_mode': clean['read_only_mode'],
+            'allow_exports': clean['allow_exports'],
+            'allow_site_reports': clean['allow_site_reports'],
+        })
+    return {'ok': True, 'settings': clean}
+
+
+def get_hidden_pages(settings, user):
+    if not user or user.get('role_id') == 'admin':
+        return []
+    hidden = set(settings.get('hidden_pages_by_role', {}).get(user.get('role_id'), []))
+    hidden.update(settings.get('hidden_pages_by_user', {}).get(user.get('id'), []))
+    if not settings.get('allow_site_reports', True):
+        hidden.add('site_reports')
+    return sorted(hidden)

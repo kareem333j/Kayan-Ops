@@ -91,6 +91,36 @@ class CloudAndAuthTests(unittest.TestCase):
                 auth.save_role(store, {'id': 'supervisor', 'label': 'مشرف', 'level': 55, 'permissions': ['sites:read', 'sites:write']})
                 snap = auth.snapshot(store)
                 self.assertTrue(any(r['id'] == 'supervisor' for r in snap['roles']))
+
+                # 6. Admin hides 'fleet' page for viewer role and enables read-only mode
+                st, _, sres = call('POST', '/api/auth/settings', {
+                    'maintenance_mode': False,
+                    'read_only_mode': True,
+                    'allow_exports': True,
+                    'allow_site_reports': True,
+                    'hidden_pages_by_role': {'viewer': ['fleet']},
+                    'hidden_page_message': 'صفحة السيارات مخفية عن المراقبين',
+                }, cookie=cookie_val, csrf=csrf)
+                self.assertEqual(st, 200)
+                self.assertTrue(sres['ok'])
+
+                st, _, herr = call('GET', '/api/fleet', cookie=vcookie)
+                self.assertEqual(st, 403)
+                self.assertEqual(herr['error'], 'صفحة السيارات مخفية عن المراقبين')
+
+                # 7. Admin enables maintenance mode: viewer blocked (503), admin still works (200)
+                st, _, _ = call('POST', '/api/auth/settings', {
+                    'maintenance_mode': True,
+                    'maintenance_message': 'صيانة مجدولة',
+                }, cookie=cookie_val, csrf=csrf)
+                self.assertEqual(st, 200)
+
+                st, _, merr = call('GET', '/api/state', cookie=vcookie)
+                self.assertEqual(st, 503)
+                self.assertEqual(merr['error'], 'صيانة مجدولة')
+
+                st, _, _ = call('GET', '/api/state', cookie=cookie_val)
+                self.assertEqual(st, 200)
             finally:
                 if prev_auth is None:
                     os.environ.pop('KAYAN_REQUIRE_AUTH', None)

@@ -1,11 +1,67 @@
 'use strict';
 (() => {
-    let authState = { authenticated: false, require_auth: false, user: null };
+    let authState = { authenticated: false, require_auth: false, user: null, system_settings: null };
     let usersCache = null;
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
+
+    // --- Global Loading Indicator ---
+    let activeRequests = 0;
+    let pillTimer = null;
+    const origFetch = window.fetch.bind(window);
+
+    function ensureLoader() {
+        let bar = document.getElementById('kayanLoadBar');
+        let pill = document.getElementById('kayanLoadPill');
+        if (!bar && document.body) {
+            bar = document.createElement('div');
+            bar.id = 'kayanLoadBar';
+            bar.className = 'kayan-load-bar';
+            bar.hidden = true;
+            document.body.appendChild(bar);
+        }
+        if (!pill && document.body) {
+            pill = document.createElement('div');
+            pill.id = 'kayanLoadPill';
+            pill.className = 'kayan-load-pill';
+            pill.hidden = true;
+            pill.innerHTML = '<span class="kayan-spinner" aria-hidden="true"></span><span>جارٍ تحميل البيانات…</span>';
+            document.body.appendChild(pill);
+        }
+        return { bar, pill };
+    }
+
+    function updateLoader(delta) {
+        activeRequests = Math.max(0, activeRequests + delta);
+        const { bar, pill } = ensureLoader();
+        if (!bar || !pill) return;
+        if (activeRequests > 0) {
+            bar.hidden = false;
+            if (!pillTimer) {
+                pillTimer = setTimeout(() => {
+                    if (activeRequests > 0) pill.hidden = false;
+                }, 150);
+            }
+        } else {
+            bar.hidden = true;
+            pill.hidden = true;
+            clearTimeout(pillTimer);
+            pillTimer = null;
+        }
+    }
+
+    window.fetch = async function (...args) {
+        const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+        const track = url.includes('/api/');
+        if (track) updateLoader(1);
+        try {
+            return await origFetch(...args);
+        } finally {
+            if (track) updateLoader(-1);
+        }
+    };
 
     function hasPerm(perm) {
         const u = authState.user;
@@ -14,27 +70,113 @@
         return p.includes('*') || p.includes(perm);
     }
 
+    function renderBanners() {
+        const main = document.querySelector('main');
+        if (!main) return;
+        let banner = document.getElementById('kayanSystemBanner');
+        const ss = authState.system_settings || {};
+        const isAdmin = authState.user?.role_id === 'admin';
+        const parts = [];
+        if (isAdmin && ss.maintenance_mode) {
+            parts.push('<div class="system-banner warning"><strong>وضع إيقاف النظام مفعّل:</strong> النظام متوقف حاليًا عن باقي المستخدمين، وأنت تتصفحه بصفتك مدير النظام فقط.</div>');
+        }
+        if (isAdmin && ss.read_only_mode) {
+            parts.push('<div class="system-banner info"><strong>وضع القراءة فقط مفعّل:</strong> التعديلات متوقفة لغير المديرين.</div>');
+        }
+        if (ss.system_notice) {
+            parts.push(`<div class="system-banner notice-banner">${esc(ss.system_notice)}</div>`);
+        }
+        if (!parts.length) {
+            if (banner) banner.remove();
+            return;
+        }
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'kayanSystemBanner';
+            main.prepend(banner);
+        }
+        banner.innerHTML = parts.join('');
+    }
+
     function applyPermissionsToUI() {
         const navUsers = document.getElementById('navUsers');
         if (navUsers) navUsers.hidden = !hasPerm('users:manage');
 
-        if (!authState.require_auth && !authState.user) return;
+        const ss = authState.system_settings || {};
+        const hiddenPages = new Set(ss.hidden_pages || []);
+        const isAdmin = authState.user?.role_id === 'admin';
+
+        if (!authState.require_auth && !authState.user) {
+            renderBanners();
+            return;
+        }
+
         const toggle = (id, allowed) => {
             const el = document.getElementById(id);
             if (el) el.hidden = !allowed;
         };
-        toggle('navWork', hasPerm('sites:read'));
-        toggle('navSiteReports', hasPerm('reports:create'));
-        toggle('navManage', hasPerm('sites:manage'));
-        toggle('navImport', hasPerm('sites:manage'));
-        toggle('navHistory', hasPerm('history:read'));
+
+        toggle('navWork', hasPerm('sites:read') && !hiddenPages.has('sites'));
+        toggle('navWorks', hasPerm('works:read') && !hiddenPages.has('works'));
+        toggle('navFleet', hasPerm('fleet:read') && !hiddenPages.has('fleet'));
+        toggle('navSiteReports', hasPerm('reports:create') && !hiddenPages.has('site_reports'));
+        toggle('navHistory', hasPerm('history:read') && !hiddenPages.has('history'));
+        toggle('navManage', hasPerm('sites:manage') && !hiddenPages.has('sites'));
+        toggle('navImport', hasPerm('sites:manage') && !hiddenPages.has('sites'));
         toggle('backup', hasPerm('backup:manage'));
         toggle('restore', hasPerm('backup:manage'));
         toggle('addRow', hasPerm('sites:manage'));
-        toggle('siteExport', hasPerm('sites:export'));
-        toggle('rangeExport', hasPerm('sites:export'));
-        toggle('excel', hasPerm('sites:export'));
-        toggle('pdf', hasPerm('sites:export'));
+
+        const canExport = (ss.allow_exports !== false || isAdmin) && hasPerm('sites:export');
+        toggle('siteExport', canExport);
+        toggle('rangeExport', canExport);
+        toggle('excel', canExport);
+        toggle('pdf', canExport);
+
+        // If default page ('sites') is hidden for this user, show hidden-page message or switch to first visible tab.
+        if (hiddenPages.has('sites')) {
+            const firstVisible = ['navWorks', 'navFleet', 'navSiteReports'].find((id) => {
+                const btn = document.getElementById(id);
+                return btn && !btn.hidden;
+            });
+            if (firstVisible) {
+                setTimeout(() => document.getElementById(firstVisible)?.click(), 50);
+            } else {
+                showHiddenPageNotice(ss.hidden_page_message || 'هذه الصفحة غير متاحة لحسابك حاليًا.');
+            }
+        }
+        renderBanners();
+    }
+
+    function showHiddenPageNotice(message) {
+        const main = document.querySelector('main');
+        if (!main) return;
+        main.innerHTML = `<div class="workspace" style="margin:40px auto;max-width:560px;padding:32px;text-align:center"><h2>صفحة غير متاحة</h2><p class="hint" style="font-size:1rem">${esc(message)}</p></div>`;
+    }
+
+    function showMaintenanceOverlay(message) {
+        if (document.getElementById('authOverlay')) return;
+        const overlay = document.createElement('div');
+        overlay.id = 'authOverlay';
+        overlay.className = 'auth-overlay';
+        overlay.innerHTML = `
+            <div class="auth-card">
+                <div class="auth-card-brand">
+                    <img src="/assets/logo_white.svg" alt="كيان" class="auth-card-logo">
+                    <p>نظام إدارة قوة المواقع والمعدات</p>
+                </div>
+                <div class="auth-card-body" style="text-align:center">
+                    <h2>النظام متوقف حاليًا</h2>
+                    <p style="line-height:1.8;color:var(--text-secondary)">${esc(message)}</p>
+                    <button type="button" class="button secondary" id="maintLogoutBtn">تسجيل الخروج / الدخول بحساب المدير</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        document.getElementById('maintLogoutBtn').onclick = async () => {
+            await fetch('/api/auth/logout', { method: 'POST' });
+            location.reload();
+        };
     }
 
     function renderUserBar() {
@@ -143,10 +285,11 @@
             </div>
         `).join('');
 
-        window.modal('إدارة المستخدمين والصلاحيات', `
+        window.modal('إدارة المستخدمين وإعدادات النظام', `
             <div class="manage-buttons">
                 <button type="button" class="button primary" id="authNewUserBtn">＋ مستخدم جديد</button>
                 <button type="button" class="button secondary" id="authNewRoleBtn">＋ مستوى صلاحية جديد</button>
+                <button type="button" class="button secondary-dark" id="authSettingsBtn">⚙ إعدادات والتحكم في النظام</button>
             </div>
             <h3>المستخدمون (${data.users.length})</h3>
             <div>${usersHtml}</div>
@@ -157,12 +300,139 @@
         const body = document.getElementById('modalBody');
         document.getElementById('authNewUserBtn').onclick = () => openUserForm();
         document.getElementById('authNewRoleBtn').onclick = () => openRoleForm();
+        document.getElementById('authSettingsBtn').onclick = () => openSettingsForm();
         body.querySelectorAll('[data-edit-user]').forEach((btn) => {
             btn.onclick = () => openUserForm(usersCache.users.find((x) => x.id === btn.dataset.editUser));
         });
         body.querySelectorAll('[data-edit-role]').forEach((btn) => {
             btn.onclick = () => openRoleForm(usersCache.roles.find((x) => x.id === btn.dataset.editRole));
         });
+    }
+
+    async function openSettingsForm() {
+        const res = await fetch('/api/auth/settings');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'تعذر تحميل الإعدادات');
+        const s = data.settings;
+        const pages = Object.entries(data.pages_catalog);
+        const nonAdminRoles = data.roles.filter((r) => r.id !== 'admin');
+        const nonAdminUsers = data.users.filter((u) => u.role_id !== 'admin');
+
+        const roleRows = nonAdminRoles.map((r) => {
+            const hiddenSet = new Set(s.hidden_pages_by_role?.[r.id] || []);
+            return `
+                <div class="auth-perm-row" style="flex-direction:column;align-items:stretch;gap:6px">
+                    <strong>${esc(r.label)} (${esc(r.id)})</strong>
+                    <div style="display:flex;flex-wrap:wrap;gap:12px">
+                        ${pages.map(([pk, pl]) => `<label class="checkline"><input type="checkbox" name="hide_role_${esc(r.id)}_${esc(pk)}" ${hiddenSet.has(pk) ? 'checked' : ''}> إخفاء ${esc(pl)}</label>`).join('')}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const userRows = nonAdminUsers.length ? nonAdminUsers.map((u) => {
+            const hiddenSet = new Set(s.hidden_pages_by_user?.[u.id] || []);
+            return `
+                <div class="auth-perm-row" style="flex-direction:column;align-items:stretch;gap:6px">
+                    <strong>${esc(u.display_name)} (${esc(u.username)})</strong>
+                    <div style="display:flex;flex-wrap:wrap;gap:12px">
+                        ${pages.map(([pk, pl]) => `<label class="checkline"><input type="checkbox" name="hide_user_${esc(u.id)}_${esc(pk)}" ${hiddenSet.has(pk) ? 'checked' : ''}> إخفاء ${esc(pl)}</label>`).join('')}
+                    </div>
+                </div>
+            `;
+        }).join('') : '<p class="hint">لا يوجد مستخدمون غير المديرين بعد.</p>';
+
+        window.modal('إعدادات والتحكم في النظام', `
+            <form id="authSettingsForm">
+                <div class="notice" style="margin-top:0">
+                    <strong>حالة التشغيل العامة:</strong> أي قيود هنا لا تنطبق على حساب <b>مدير النظام (admin)</b> بحيث يمكنك دائمًا الدخول وإدارة النظام.
+                </div>
+                <div class="form-grid">
+                    <div class="field full">
+                        <label class="checkline"><input type="checkbox" name="maintenance_mode" ${s.maintenance_mode ? 'checked' : ''}> <b>إيقاف النظام عن جميع المستخدمين (وضع الصيانة)</b> — يسمح بدخول المدير فقط</label>
+                    </div>
+                    <div class="field full">
+                        <label>رسالة إيقاف النظام للمستخدمين</label>
+                        <textarea name="maintenance_message" rows="2">${esc(s.maintenance_message)}</textarea>
+                    </div>
+                    <div class="field full">
+                        <label class="checkline"><input type="checkbox" name="read_only_mode" ${s.read_only_mode ? 'checked' : ''}> تفعيل وضع القراءة فقط لغير المديرين (منع الحفظ والتعديل)</label>
+                    </div>
+                    <div class="field">
+                        <label class="checkline"><input type="checkbox" name="allow_exports" ${s.allow_exports ? 'checked' : ''}> السماح بالتصدير (Excel / PDF)</label>
+                    </div>
+                    <div class="field">
+                        <label class="checkline"><input type="checkbox" name="allow_site_reports" ${s.allow_site_reports ? 'checked' : ''}> تفعيل شاشة تقرير أعمال موقع</label>
+                    </div>
+                    <div class="field full">
+                        <label>إشعار / تنبيه عام أعلى النظام (اختياري)</label>
+                        <input name="system_notice" value="${esc(s.system_notice || '')}" placeholder="مثال: يرجى مراجعة أعداد اليوم قبل الساعة 5 مساءً">
+                    </div>
+                    <div class="field full">
+                        <label>الرسالة التي تظهر عند إخفاء صفحة</label>
+                        <input name="hidden_page_message" value="${esc(s.hidden_page_message)}">
+                    </div>
+                </div>
+                <details class="auth-perm-details" open>
+                    <summary>إخفاء صفحات لمجموعة / مستوى مستخدمين</summary>
+                    <div class="auth-perm-grid">${roleRows}</div>
+                </details>
+                <details class="auth-perm-details">
+                    <summary>إخفاء صفحات لمستخدم محدد</summary>
+                    <div class="auth-perm-grid">${userRows}</div>
+                </details>
+                <div class="form-error" id="authSettingsError" role="alert"></div>
+                <div class="form-actions">
+                    <button type="button" class="button secondary" id="authSettingsBack">رجوع</button>
+                    <button type="submit" class="button primary">حفظ الإعدادات</button>
+                </div>
+            </form>
+        `);
+
+        const form = document.getElementById('authSettingsForm');
+        document.getElementById('authSettingsBack').onclick = () => loadUsersModal();
+        form.onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(form);
+            const hiddenByRole = {};
+            for (const r of nonAdminRoles) {
+                const list = pages.filter(([pk]) => fd.get(`hide_role_${r.id}_${pk}`)).map(([pk]) => pk);
+                if (list.length) hiddenByRole[r.id] = list;
+            }
+            const hiddenByUser = {};
+            for (const u of nonAdminUsers) {
+                const list = pages.filter(([pk]) => fd.get(`hide_user_${u.id}_${pk}`)).map(([pk]) => pk);
+                if (list.length) hiddenByUser[u.id] = list;
+            }
+            try {
+                const r = await fetch('/api/auth/settings', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Kayan-Token': data.token || authState.user?.csrf_token || '',
+                    },
+                    body: JSON.stringify({
+                        maintenance_mode: !!fd.get('maintenance_mode'),
+                        maintenance_message: fd.get('maintenance_message'),
+                        read_only_mode: !!fd.get('read_only_mode'),
+                        allow_exports: !!fd.get('allow_exports'),
+                        allow_site_reports: !!fd.get('allow_site_reports'),
+                        system_notice: fd.get('system_notice'),
+                        hidden_page_message: fd.get('hidden_page_message'),
+                        hidden_pages_by_role: hiddenByRole,
+                        hidden_pages_by_user: hiddenByUser,
+                    }),
+                });
+                const out = await r.json();
+                if (!r.ok) throw new Error(out.error || 'تعذر حفظ الإعدادات');
+                authState.system_settings = { ...authState.system_settings, ...out.settings };
+                renderBanners();
+                window.closeModal?.();
+                if (window.toast) window.toast('تم حفظ إعدادات النظام وتطبيقها فورًا');
+            } catch (ex) {
+                document.getElementById('authSettingsError').textContent = ex.message;
+            }
+        };
     }
 
     function openUserForm(u = null) {
@@ -295,6 +565,7 @@
     }
 
     async function initAuth() {
+        ensureLoader();
         try {
             const r = await fetch('/api/auth/me');
             if (r.ok) authState = await r.json();
@@ -306,16 +577,22 @@
             btn.className = 'nav';
             btn.id = 'navUsers';
             btn.hidden = true;
-            btn.innerHTML = '<span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>المستخدمون والصلاحيات</span>';
+            btn.innerHTML = '<span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>المستخدمون والإعدادات</span>';
             navHistory.after(btn);
             btn.onclick = () => loadUsersModal().catch((e) => window.toast && window.toast(e.message, true));
         }
 
         renderUserBar();
-        applyPermissionsToUI();
+        const ss = authState.system_settings || {};
         if (authState.require_auth && !authState.authenticated) {
             showLoginOverlay();
+            return;
         }
+        if (ss.maintenance_mode && authState.user && authState.user.role_id !== 'admin') {
+            showMaintenanceOverlay(ss.maintenance_message);
+            return;
+        }
+        applyPermissionsToUI();
     }
 
     window.KayanAuth = { hasPerm, getState: () => authState };
