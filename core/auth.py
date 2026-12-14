@@ -304,8 +304,6 @@ def save_user(store, data, actor=None):
 
     if data.get('only_selected') is True:
         denied = ['*']
-        if actor and actor.get('id') == user_id and 'users:manage' not in extra:
-            raise ValueError('لا يمكنك سحب صلاحية إدارة المستخدمين من حسابك')
 
     if not username or len(username) > 80:
         raise ValueError('اسم المستخدم مطلوب وبحد أقصى 80 حرفًا')
@@ -313,8 +311,13 @@ def save_user(store, data, actor=None):
         raise ValueError('الاسم المعروض مطلوب وبحد أقصى 120 حرفًا')
 
     with store.mutation() as db:
-        if not db.execute('SELECT 1 FROM roles WHERE id = ?', (role_id,)).fetchone():
+        role = db.execute('SELECT permissions FROM roles WHERE id = ?', (role_id,)).fetchone()
+        if not role:
             raise ValueError('مستوى الصلاحية المختار غير موجود')
+        if actor and actor.get('id') == user_id:
+            effective = compute_permissions(json.loads(role['permissions']), extra, denied)
+            if not has_permission({'permissions': effective}, 'users:manage'):
+                raise ValueError('لا يمكنك سحب صلاحية إدارة المستخدمين من حسابك')
         dup = db.execute('SELECT id FROM users WHERE LOWER(username) = ?', (username.lower(),)).fetchone()
         if dup and dup['id'] != user_id:
             raise ValueError('اسم المستخدم مستخدم بالفعل')

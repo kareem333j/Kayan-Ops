@@ -76,6 +76,7 @@
         return loading(message, async () => {
             const signal = options.signal || input.signal || AbortSignal.timeout(90000);
             const response = await origFetch(input, {...options, signal});
+            if (response.status === 403 && authState.authenticated) void checkSession();
             if (response.status === 401 && authState.require_auth) {
                 document.body.classList.add('auth-pending');
                 location.replace('/login' + location.hash);
@@ -404,12 +405,12 @@
         const extraSet = new Set(u?.extra_permissions || []);
         const deniedSet = new Set(u?.denied_permissions || []);
         const onlySelected = deniedSet.has('*');
-        const permRows = catalog.map(([k, label]) => `
-            <div class="auth-perm-row">
+        const permRows = catalog.map(([key, label]) => `
+            <label class="auth-perm-row">
+                <input type="checkbox" name="grant_${esc(key)}">
                 <span>${esc(label)}</span>
-                <label class="checkline"><input type="checkbox" name="extra_${esc(k)}" ${extraSet.has(k) ? 'checked' : ''}> منح إضافي</label>
-                <label class="checkline"><input type="checkbox" name="denied_${esc(k)}" ${deniedSet.has(k) ? 'checked' : ''}> منع</label>
-            </div>
+                <small class="hint"></small>
+            </label>
         `).join('');
 
         window.modal(u ? 'تعديل مستخدم' : 'إضافة مستخدم جديد', `
@@ -422,14 +423,15 @@
                     <div class="field full"><label class="checkline"><input type="checkbox" name="active" ${u ? (u.active ? 'checked' : '') : 'checked'}> الحساب نشط</label></div>
                 </div>
                 <details class="auth-perm-details">
-                    <summary>تخصيص صلاحيات إضافية أو مستثناة لهذا المستخدم</summary>
+                    <summary>الصلاحيات الفعلية للمستخدم</summary>
                     <div class="permission-mode">
                         <label class="checkline"><input type="checkbox" name="only_selected" ${onlySelected ? 'checked' : ''}> السماح بالمحدد فقط</label>
-                        <p class="hint">عند التفعيل يتجاهل النظام صلاحيات الدور ويمنح المستخدم ما تحدده فقط. عند إيقافه تُضاف الاختيارات إلى صلاحيات الدور ويكون المنع له الأولوية.</p>
+                        <p class="hint" id="permissionHelp"></p>
                         <button type="button" class="button secondary" id="onlyWorks">عرض جدول الأعمال فقط</button>
                     </div>
                     <div class="auth-perm-grid">${permRows}</div>
                 </details>
+                <p id="pageAccess" role="status"></p>
                 <div class="form-error" id="authUserError" role="alert"></div>
                 <div class="form-actions">
                     <button type="button" class="button secondary" id="authUserBack">رجوع</button>
@@ -441,22 +443,56 @@
         if (u) form.elements.role_id.value = u.role_id;
         else if (usersCache.roles.some(r => r.id === 'viewer')) form.elements.role_id.value = 'viewer';
         const only = form.elements.only_selected;
-        function syncMode() {
+        const field = key => form.elements['grant_' + key];
+        const sections = ['sites', 'works', 'fleet'];
+        const pages = {'sites:read':'قوة المواقع', 'works:read':'جدول الأعمال والمتابعة',
+            'fleet:read':'السيارات', 'reports:create':'تقارير المواقع',
+            'history:read':'السجل', 'users:manage':'إدارة المستخدمين'};
+        const inherited = key => {
+            const role = usersCache.roles.find(r => r.id === form.elements.role_id.value);
+            return role?.permissions.some(p => p === '*' || p === key) || false;
+        };
+        const linked = key => (inherited(key) || extraSet.has(key)) && !deniedSet.has(key);
+        function preview(){
+            const visible = Object.keys(pages).filter(key => field(key).checked).map(key => pages[key]);
+            form.querySelector('#pageAccess').textContent = 'الصفحات المسموح بها قبل قيود النظام: ' + (visible.join('، ') || 'لا توجد');
+            form.querySelector('#permissionHelp').textContent = only.checked
+                ? 'لن يرث المستخدم أي صلاحيات من الدور. اختر ما تريد السماح به فقط.'
+                : 'العلامات تشمل صلاحيات الدور. أزل العلامة لمنع الصلاحية أو فعّل السماح بالمحدد فقط لتجاهل الدور.';
             for (const [key] of catalog) {
-                const grant = form.elements['extra_' + key];
-                const deny = form.elements['denied_' + key];
-                deny.closest('label').hidden = only.checked;
-                deny.disabled = only.checked;
-                grant.closest('label').lastChild.textContent = only.checked ? ' سماح' : ' منح إضافي';
+                const box = field(key);
+                box.closest('label').querySelector('small').textContent = only.checked ? '' :
+                    inherited(key) ? (box.checked ? 'من الدور' : 'ممنوع') : (box.checked ? 'منح إضافي' : '');
             }
         }
-        only.onchange = syncMode;
+        function resetGrants(){
+            for (const [key] of catalog) field(key).checked = only.checked ? extraSet.has(key) : linked(key);
+            for (const section of sections) {
+                if (!field(section+':read').checked) {
+                    for (const [key] of catalog) if (key.startsWith(section+':')) field(key).checked=false;
+                }
+            }
+            preview();
+        }
+        form.querySelector('.auth-perm-grid').onchange = event => {
+            const key = event.target.name.slice(6);
+            const section = key.split(':')[0];
+            if (sections.includes(section)) {
+                if (event.target.checked) field(section+':read').checked=true;
+                else if (key.endsWith(':read')) {
+                    for (const [k] of catalog) if (k.startsWith(section+':')) field(k).checked=false;
+                }
+            }
+            preview();
+        };
+        only.onchange = resetGrants;
+        form.elements.role_id.onchange = () => { if (!only.checked) resetGrants(); };
         document.getElementById('onlyWorks').onclick = () => {
             only.checked = true;
-            for (const [key] of catalog) form.elements['extra_' + key].checked = key === 'works:read';
-            syncMode();
+            for (const [key] of catalog) field(key).checked = key === 'works:read';
+            preview();
         };
-        syncMode();
+        resetGrants();
         document.getElementById('authUserBack').onclick = () => loadUsersModal();
         form.onsubmit = async (e) => {
             e.preventDefault();
@@ -464,8 +500,14 @@
             const extra = [];
             const denied = [];
             for (const [k] of catalog) {
-                if (fd.get('extra_' + k)) extra.push(k);
-                if (fd.get('denied_' + k)) denied.push(k);
+                const selected = field(k).checked;
+                if (only.checked) {
+                    if (selected) extra.push(k);
+                } else if (selected === linked(k)) {
+                    if (extraSet.has(k)) extra.push(k);
+                    if (deniedSet.has(k)) denied.push(k);
+                } else if (selected && !inherited(k)) extra.push(k);
+                else if (!selected && inherited(k)) denied.push(k);
             }
             try {
                 const r = await fetch('/api/auth/users', {
@@ -488,6 +530,7 @@
                 });
                 const res = await r.json();
                 if (!r.ok) throw new Error(res.error);
+                await checkSession();
                 await loadUsersModal();
                 if (window.toast) window.toast('تم حفظ بيانات المستخدم');
             } catch (ex) {
@@ -544,12 +587,41 @@
                 });
                 const res = await r.json();
                 if (!r.ok) throw new Error(res.error);
+                await checkSession();
                 await loadUsersModal();
                 if (window.toast) window.toast('تم حفظ مستوى الصلاحية');
             } catch (ex) {
                 document.getElementById('authRoleError').textContent = ex.message;
             }
         };
+    }
+
+    // Refresh the navigation only when the server's effective permissions change.
+    let checking = false;
+    function accessKey(session) {
+        const user = session.user;
+        const settings = session.system_settings || {};
+        return JSON.stringify([user?.id, user?.role_id, user?.csrf_token,
+            [...(user?.permissions || [])].sort(), [...(settings.hidden_pages || [])].sort(),
+            settings.maintenance_mode, settings.read_only_mode, settings.allow_exports]);
+    }
+    async function checkSession() {
+        if (checking || !authState.require_auth || !authState.authenticated || document.hidden) return;
+        checking = true;
+        try {
+            const response = await origFetch('/api/auth/me', {cache:'no-store', signal:AbortSignal.timeout(12000)});
+            if (!response.ok) return;
+            const latest = await response.json();
+            if (!latest.authenticated) {
+                location.replace('/login' + location.hash);
+            } else if (accessKey(latest) !== accessKey(authState)) {
+                location.reload();
+            }
+        } catch {
+            // A network outage must not log the user out or discard local edits.
+        } finally {
+            checking = false;
+        }
     }
 
     async function initAuth() {
@@ -596,6 +668,11 @@
         }
         applyPermissionsToUI();
         startNavigation();
+        if (authState.require_auth) {
+            window.addEventListener('focus', checkSession);
+            document.addEventListener('visibilitychange', checkSession);
+            setInterval(checkSession, 60000);
+        }
         document.body.classList.remove('auth-pending');
     }
 
