@@ -2,6 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
+from core.db import read_batch
 import uuid
 
 
@@ -43,26 +44,39 @@ def snapshot(store, vehicle_id=None, start=None, end=None):
     end = day_value(end) if end else None
     if start and end and start > end:
         raise ValueError('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية')
-    with store.lock, store.connect() as db:
-        vehicles = [dict(r) for r in db.execute('SELECT * FROM vehicles ORDER BY name,plate')]
-        if vehicle_id:
-            vehicles = [v for v in vehicles if v['id'] == vehicle_id]
-            if not vehicles:
-                raise ValueError('السيارة غير موجودة؛ أعد تحميل البيانات')
-        records = [dict(r) for r in db.execute('''SELECT * FROM maintenance
-            WHERE (? IS NULL OR day>=?) AND (? IS NULL OR day<=?) ORDER BY day,id''',
-            (start,start,end,end))]
-        lifetimes = [dict(r) for r in db.execute('SELECT * FROM vehicle_lifetimes ORDER BY due_on,name,id')]
+    with store.reader() as db:
+        filters, args = [], []
+        for column, value in [('day >= ?', start), ('day <= ?', end), ('vehicle_id = ?', vehicle_id)]:
+            if value:
+                filters.append(column)
+                args.append(value)
+        where = ' WHERE ' + ' AND '.join(filters) if filters else ''
+        vehicle_args = (vehicle_id,) if vehicle_id else ()
+        revision, vehicles, records, lifetimes = read_batch(
+            db,
+            ("SELECT value FROM meta WHERE key='revision'", ()),
+            ('SELECT * FROM vehicles' + (' WHERE id=?' if vehicle_id else '') + ' ORDER BY name,plate', vehicle_args),
+            ('SELECT * FROM maintenance' + where + ' ORDER BY day,id', tuple(args)),
+            ('SELECT * FROM vehicle_lifetimes' + (' WHERE vehicle_id=?' if vehicle_id else '') +
+             ' ORDER BY due_on,name,id', vehicle_args),
+        )
+        vehicles = list(map(dict, vehicles))
+        if vehicle_id and not vehicles:
+            raise ValueError('السيارة غير موجودة؛ أعد تحميل البيانات')
+        by_vehicle = {v['id']: v for v in vehicles}
+        for v in vehicles:
+            v.update(records=[], lifetimes=[])
+        for record in records:
+            by_vehicle[record['vehicle_id']]['records'].append(dict(record))
         as_of = date.today().isoformat()
-        for item in lifetimes:
+        for item in map(dict, lifetimes):
+            by_vehicle[item['vehicle_id']]['lifetimes'].append(item)
             item.update(lifetime_status(item['due_on'], as_of))
         for v in vehicles:
-            v['lifetimes'] = [r for r in lifetimes if r['vehicle_id'] == v['id']]
             v['lifetime_alerts'] = sum(r['status'] != 'valid' for r in v['lifetimes'])
-            v['records'] = [r for r in records if r['vehicle_id'] == v['id']]
             v['total_cents'] = sum(r['cost_cents'] for r in v['records'])
         return {'vehicles': vehicles, 'start': start, 'end': end, 'as_of': as_of,
-                'revision': int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()[0]),
+                'revision': int(revision[0][0]),
                 'total_cents': sum(v['total_cents'] for v in vehicles)}
 
 

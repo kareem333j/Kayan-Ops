@@ -209,13 +209,14 @@ def login(store, username, password):
         return raw_token, user_info
 
 
-def resolve_session(store, raw_token):
+def resolve_session(store, raw_token, *, request=None):
     if not raw_token:
         return None
     now = _now_iso()
-    with store.lock, store.connect() as db:
+    with store.reader() as db:
         row = db.execute(
             '''SELECT s.csrf_token, s.expires_at,
+                      (SELECT value FROM meta WHERE key='system_settings') AS system_settings,
                       u.id, u.username, u.display_name, u.role_id, u.extra_permissions, u.denied_permissions, u.active,
                       r.label AS role_label, r.level AS role_level, r.permissions AS role_permissions
                FROM sessions s
@@ -224,6 +225,8 @@ def resolve_session(store, raw_token):
                WHERE s.token_hash = ?''',
             (_token_hash(raw_token),),
         ).fetchone()
+        if row and request is not None:
+            request['kayan.settings'] = _parse_settings(row['system_settings'])
         if not row or not row['active'] or row['expires_at'] <= now:
             return None
         perms = compute_permissions(
@@ -393,10 +396,12 @@ def temp_get(store, tid, kind=None, delete=False):
 
 def _read_settings(db):
     row = db.execute("SELECT value FROM meta WHERE key = 'system_settings'").fetchone()
-    if not row:
-        return dict(DEFAULT_SETTINGS)
+    return _parse_settings(row['value'] if row else None)
+
+
+def _parse_settings(value):
     try:
-        stored = json.loads(row['value'] or '{}')
+        stored = json.loads(value or '{}')
     except Exception:
         stored = {}
     merged = dict(DEFAULT_SETTINGS)

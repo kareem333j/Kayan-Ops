@@ -1,5 +1,5 @@
 """Local SQLite storage. Every mutation is atomic and audited."""
-from contextlib import contextmanager, closing
+from contextlib import contextmanager, closing, nullcontext
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import hashlib
@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import uuid
 from core.domain import week_start, week_days, validate_quantity
-from core.db import open_connection, is_postgres_dsn
+from core.db import open_connection, is_postgres_dsn, read_batch
 from core.auth import initialize as initialize_auth
 from core.fleet import initialize as initialize_fleet
 from core.work_register import initialize as initialize_work
@@ -74,6 +74,12 @@ class Store:
             db.close()
 
     @contextmanager
+    def reader(self):
+        # PostgreSQL isolates concurrent transactions. Keep SQLite's local lock.
+        with (nullcontext() if self.is_postgres else self.lock), self.connect() as db:
+            yield db
+
+    @contextmanager
     def mutation(self, expected=None):
         with self.lock, self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -94,47 +100,64 @@ class Store:
             if db.execute('SELECT 1 FROM weeks WHERE start=?', (start,)).fetchone():
                 return start
         with self.mutation() as db:
-            db.execute('INSERT OR IGNORE INTO weeks VALUES(?)', (start,))
+            if not db.execute('INSERT OR IGNORE INTO weeks VALUES(?)', (start,)).rowcount:
+                return start
+            new_rows, zeros = [], []
+            days = [d.isoformat() for d in week_days(date.fromisoformat(start))]
             for i, row in enumerate(db.execute('''SELECT a.*,s.name AS site,o.name AS owner FROM assignments a
                JOIN sites s ON s.id=a.site_id LEFT JOIN organizations o ON o.id=s.owner_id
                WHERE a.active_from<=? AND (a.ended IS NULL OR a.ended>=?)
                ORDER BY COALESCE((SELECT w.position FROM week_rows w WHERE w.assignment_id=a.id AND w.week<?
                  ORDER BY w.week DESC LIMIT 1),2147483647),a.rowid''', (end, start, start))):
                 row_id = uid()
-                db.execute('INSERT OR IGNORE INTO week_rows(id,week,assignment_id,site_id,owner,site,label,position) VALUES(?,?,?,?,?,?,?,?)',
-                           (row_id, start, row['id'], row['site_id'], row['owner'], row['site'], row['label'], i))
-                for d in week_days(date.fromisoformat(start)):
-                    if d.isoformat() < row['active_from']:
-                        db.execute('INSERT OR IGNORE INTO entries VALUES(?,?,0)', (row_id, d.isoformat()))
+                new_rows.append((row_id, start, row['id'], row['site_id'], row['owner'],
+                                 row['site'], row['label'], i))
+                zeros.extend((row_id, day) for day in days if day < row['active_from'])
+            db.executemany('INSERT INTO week_rows(id,week,assignment_id,site_id,owner,site,label,position) VALUES(?,?,?,?,?,?,?,?)',
+                           new_rows)
+            db.executemany('INSERT INTO entries VALUES(?,?,0)', zeros)
             self.audit(db, 'إنشاء أسبوع', {'start': start})
         return start
 
     def snapshot(self, day):
-        start = self.ensure_week(day)
-        with self.lock, self.connect() as db:
-            days_list = [d.isoformat() for d in week_days(date.fromisoformat(start))]
-            entries_by_row = {}
-            for e in db.execute(
-                'SELECT e.row_id, e.day, e.qty FROM entries e JOIN week_rows w ON w.id=e.row_id WHERE w.week=?',
-                (start,),
-            ):
-                entries_by_row.setdefault(e['row_id'], {})[e['day']] = e['qty']
-            rows = []
-            for r in db.execute('''SELECT w.*,a.party_id,a.ended,p.name AS party,p.aliases FROM week_rows w
-                JOIN assignments a ON a.id=w.assignment_id LEFT JOIN parties p ON p.id=a.party_id
-                WHERE week=? ORDER BY position,w.rowid''', (start,)):
-                item = dict(r)
-                item['aliases'] = json.loads(item['aliases'] or '[]')
-                values = entries_by_row.get(r['id'], {})
-                item['values'] = [values.get(d) for d in days_list]
-                rows.append(item)
-            return {'week': start, 'days': days_list,
-                    'rows': rows, 'revision': int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()[0]),
-                    'database_id': db.execute("SELECT value FROM meta WHERE key='database_id'").fetchone()[0],
-                    'weeks': [r[0] for r in db.execute('SELECT start FROM weeks ORDER BY start DESC')],
-                    'sites': [dict(r) for r in db.execute('SELECT s.*,o.name AS owner FROM sites s LEFT JOIN organizations o ON o.id=s.owner_id ORDER BY s.rowid')],
-                    'organizations': [dict(r) for r in db.execute('SELECT * FROM organizations ORDER BY name')],
-                    'parties': [{**dict(r), 'aliases': json.loads(r['aliases'])} for r in db.execute('SELECT * FROM parties ORDER BY name')]}
+        start = week_start(date.fromisoformat(day)).isoformat()
+        days_list = [d.isoformat() for d in week_days(date.fromisoformat(start))]
+        for attempt in range(2):
+            with self.reader() as db:
+                metadata, weeks, entries, records, sites, organizations, parties = read_batch(
+                    db,
+                    ("SELECT key,value FROM meta WHERE key IN ('revision','database_id')", ()),
+                    ('SELECT start FROM weeks ORDER BY start DESC', ()),
+                    ('SELECT e.row_id, e.day, e.qty FROM entries e JOIN week_rows w ON w.id=e.row_id WHERE w.week=?', (start,)),
+                    ('''SELECT w.*,a.party_id,a.ended,p.name AS party,p.aliases FROM week_rows w
+                        JOIN assignments a ON a.id=w.assignment_id LEFT JOIN parties p ON p.id=a.party_id
+                        WHERE week=? ORDER BY position,w.rowid''', (start,)),
+                    ('SELECT s.*,o.name AS owner FROM sites s LEFT JOIN organizations o ON o.id=s.owner_id ORDER BY s.rowid', ()),
+                    ('SELECT * FROM organizations ORDER BY name', ()),
+                    ('SELECT * FROM parties ORDER BY name', ()),
+                )
+            if any(w[0] == start for w in weeks):
+                break
+            if attempt:
+                raise ValueError('Week could not be loaded')
+            self.ensure_week(day)
+
+        meta = {r['key']: r['value'] for r in metadata}
+        entries_by_row = {}
+        for e in entries:
+            entries_by_row.setdefault(e['row_id'], {})[e['day']] = e['qty']
+        rows = []
+        for r in records:
+            item = dict(r)
+            item['aliases'] = json.loads(item['aliases'] or '[]')
+            values = entries_by_row.get(r['id'], {})
+            item['values'] = [values.get(d) for d in days_list]
+            rows.append(item)
+        return {'week': start, 'days': days_list, 'rows': rows,
+                'revision': int(meta['revision']), 'database_id': meta['database_id'],
+                'weeks': [r[0] for r in weeks], 'sites': list(map(dict, sites)),
+                'organizations': list(map(dict, organizations)),
+                'parties': [{**dict(r), 'aliases': json.loads(r['aliases'])} for r in parties]}
 
     def range_snapshot(self, from_day, to_day, site_id=None, owner_id=None):
         """Return a flat list of rows with values for every day in [from_day, to_day]."""

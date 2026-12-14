@@ -1,5 +1,5 @@
 """WSGI application for Vercel (PostgreSQL + Auth/RBAC) and portable deployments."""
-from datetime import date
+from datetime import date, timedelta
 from http import cookies
 from pathlib import Path
 from urllib.parse import parse_qs, quote
@@ -50,6 +50,54 @@ def _find_postgres_dsn():
     return None
 
 
+def build_response(start_response, data, content_type='application/json; charset=utf-8',
+                   status=200, filename=None, extra_headers=None, cache_control='no-store'):
+    if not isinstance(data, bytes):
+        data = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    headers = [
+        ('Content-Type', content_type),
+        ('Content-Length', str(len(data))),
+        ('Cache-Control', cache_control),
+        ('X-Content-Type-Options', 'nosniff'),
+        ('Content-Security-Policy',
+         "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+         "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; "
+         "object-src 'none'; frame-ancestors 'self'"),
+    ]
+    if filename:
+        fallback = filename if filename.isascii() else 'kayan-report.' + filename.rsplit('.', 1)[-1]
+        headers.append(('Content-Disposition',
+                        f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(filename)}'))
+    if extra_headers:
+        headers.extend(extra_headers)
+    start_response(STATUS_TEXT.get(status, f'{status} OK'), headers)
+    return [data]
+
+def static_response(environ, start_response):
+    method = environ.get('REQUEST_METHOD', 'GET').upper()
+    path = environ.get('PATH_INFO', '/') or '/'
+    # --- Static files ---
+    if method == 'GET' and path in STATIC_WEB:
+        name = 'index.html' if path == '/' else path[1:]
+        file_path = ROOT / 'web' / name
+        if not file_path.is_file():
+            return build_response(start_response, {'error': 'غير موجود'}, status=404)
+        cc = 'no-store' if path == '/' else 'public, max-age=86400'
+        return build_response(start_response, file_path.read_bytes(),
+                              mimetypes.guess_type(name)[0] or 'text/plain', cache_control=cc)
+
+    if method == 'GET' and path.startswith('/assets/'):
+        rel = path[len('/assets/'):].lstrip('/')
+        target = (ROOT / 'assets' / rel).resolve()
+        assets_root = (ROOT / 'assets').resolve()
+        if not target.is_relative_to(assets_root) or not target.is_file():
+            return build_response(start_response, {'error': 'غير موجود'}, status=404)
+        return build_response(start_response, target.read_bytes(),
+                              mimetypes.guess_type(target.name)[0] or 'application/octet-stream',
+                              cache_control='public, max-age=604800')
+
+
 def create_wsgi_app(dsn_or_dir=None, seed=False):
     dsn = dsn_or_dir or _find_postgres_dsn()
     if dsn and is_postgres_dsn(str(dsn)):
@@ -80,30 +128,6 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
     def require_auth_mode():
         return store.is_postgres or _env_truthy('VERCEL') or _env_truthy('KAYAN_REQUIRE_AUTH')
 
-    def build_response(start_response, data, content_type='application/json; charset=utf-8',
-                       status=200, filename=None, extra_headers=None, cache_control='no-store'):
-        if not isinstance(data, bytes):
-            data = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        headers = [
-            ('Content-Type', content_type),
-            ('Content-Length', str(len(data))),
-            ('Cache-Control', cache_control),
-            ('X-Content-Type-Options', 'nosniff'),
-            ('Content-Security-Policy',
-             "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-             "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; "
-             "object-src 'none'; frame-ancestors 'self'"),
-        ]
-        if filename:
-            fallback = filename if filename.isascii() else 'kayan-report.' + filename.rsplit('.', 1)[-1]
-            headers.append(('Content-Disposition',
-                            f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(filename)}'))
-        if extra_headers:
-            headers.extend(extra_headers)
-        start_response(STATUS_TEXT.get(status, f'{status} OK'), headers)
-        return [data]
-
     def read_body(environ):
         try:
             length = int(environ.get('CONTENT_LENGTH') or 0)
@@ -133,11 +157,11 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
 
     def current_user(environ):
         tok = get_cookie_token(environ)
-        return auth.resolve_session(store, tok)
+        return auth.resolve_session(store, tok, request=environ)
 
     def check_access(environ, user, perm=None, write=False, page=None):
         auth_required = require_auth_mode()
-        settings = auth.get_system_settings(store)
+        settings = environ.get('kayan.settings') or auth.get_system_settings(store)
         is_admin = bool(user and user.get('role_id') == 'admin')
 
         if auth_required:
@@ -181,33 +205,17 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
         path = environ.get('PATH_INFO', '/') or '/'
         query = {k: v[0] for k, v in parse_qs(environ.get('QUERY_STRING', '')).items()}
         is_https = environ.get('wsgi.url_scheme') == 'https' or environ.get('HTTP_X_FORWARDED_PROTO') == 'https'
-        user = current_user(environ)
-        csrf_token = user['csrf_token'] if user else local_csrf_token
+        public = static_response(environ, start_response)
+        if public is not None:
+            return public
 
         try:
-            # --- Static files ---
-            if method == 'GET' and path in STATIC_WEB:
-                name = 'index.html' if path == '/' else path[1:]
-                file_path = ROOT / 'web' / name
-                if not file_path.is_file():
-                    return build_response(start_response, {'error': 'غير موجود'}, status=404)
-                cc = 'no-store' if path == '/' else 'public, max-age=86400'
-                return build_response(start_response, file_path.read_bytes(),
-                                      mimetypes.guess_type(name)[0] or 'text/plain', cache_control=cc)
-
-            if method == 'GET' and path.startswith('/assets/'):
-                rel = path[len('/assets/'):].lstrip('/')
-                target = (ROOT / 'assets' / rel).resolve()
-                assets_root = (ROOT / 'assets').resolve()
-                if not str(target).startswith(str(assets_root)) or not target.is_file():
-                    return build_response(start_response, {'error': 'غير موجود'}, status=404)
-                return build_response(start_response, target.read_bytes(),
-                                      mimetypes.guess_type(target.name)[0] or 'application/octet-stream',
-                                      cache_control='public, max-age=604800')
+            user = current_user(environ)
+            csrf_token = user['csrf_token'] if user else local_csrf_token
 
             # --- Auth endpoints ---
             if method == 'GET' and path == '/api/auth/me':
-                settings = auth.get_system_settings(store)
+                settings = environ.get('kayan.settings') or auth.get_system_settings(store)
                 return build_response(start_response, {
                     'authenticated': bool(user),
                     'require_auth': require_auth_mode(),
@@ -263,12 +271,12 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     denied = check_access(environ, user, 'sites:read', page='sites')
                     if denied:
                         return build_response(start_response, {'error': denied[1]}, status=denied[0])
-                    with store.connect() as db:
-                        latest = db.execute('SELECT MAX(start) FROM weeks').fetchone()[0]
-                    day = query.get('day') or (
-                        str(date.fromisoformat(latest).fromordinal(date.fromisoformat(latest).toordinal() + 6))
-                        if latest else date.today().isoformat()
-                    )
+                    day = query.get('day')
+                    if not day:
+                        with store.connect() as db:
+                            latest = db.execute('SELECT MAX(start) FROM weeks').fetchone()[0]
+                        day = ((date.fromisoformat(latest) + timedelta(days=6)).isoformat()
+                               if latest else date.today().isoformat())
                     return build_response(start_response, {
                         **store.snapshot(day),
                         'day': day,

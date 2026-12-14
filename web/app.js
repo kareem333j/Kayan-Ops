@@ -10,10 +10,21 @@ async function api(path,body){
  const result=await response.json();if(!response.ok)throw new Error(result.error||'تعذر الاتصال');return result;
 }
 function mayLeave(){return !pending.size||confirm('فيه أعداد لسه ما اتحفظتش. تتجاهل التعديلات وتكمل؟');}
-async function load(day){
- try{busy=true;const result=await api('/api/state'+(day?'?day='+encodeURIComponent(day):''));state=result;pending.clear();$('date').value=result.day;populateFilters();render();}
- catch(e){toast(e.message,true);if(!state)$('table').innerHTML='<div class="error-block">تعذر تحميل البيانات. تأكد أن البرنامج المحلي يعمل ثم أعد تحميل الصفحة.</div>';}
- finally{busy=false;updatePending();}
+let stateRequest = 0;
+let openingSites;
+function openSites(){
+ if(!openingSites){
+  openingSites=load(state?.day || localToday(),true).finally(()=>{openingSites=null;});
+ }
+ return openingSites;
+}
+async function load(day,fromNavigation=false){
+ const request=++stateRequest;
+ try{busy=true;const result=await api('/api/state'+(day?'?day='+encodeURIComponent(day):''));
+ if(request!==stateRequest||(fromNavigation && pending.size))return;
+ state=result;pending.clear();$('date').value=result.day;populateFilters();render();}
+ catch(e){if(request!==stateRequest)return;toast(e.message,true);if(!state)$('table').innerHTML='<div class="error-block">تعذر تحميل البيانات. تأكد أن البرنامج المحلي يعمل ثم أعد تحميل الصفحة.</div>';}
+ finally{if(request===stateRequest){busy=false;updatePending();}}
 }
 function options(items,label='name'){return items.map(i=>`<option value="${esc(i.id)}">${esc(i[label])}</option>`).join('');}
 function populateFilters(){
@@ -274,7 +285,8 @@ function localToday(){
  const two=n=>String(n).padStart(2,'0');
  return `${now.getFullYear()}-${two(now.getMonth()+1)}-${two(now.getDate())}`;
 }
-const initialStateReady=load(localToday());
+// Fleet and works have their own data and CSRF tokens.
+if(!['#fleet','#works','#site-reports'].includes(location.hash))openSites();
 document.addEventListener('DOMContentLoaded',async()=>{
  const routes={navWork:'#sites',navWorks:'#works',navFleet:'#fleet',navSiteReports:'#site-reports'};
  const requested=Object.keys(routes).find(id=>routes[id]===location.hash);
@@ -286,6 +298,6 @@ document.addEventListener('DOMContentLoaded',async()=>{
   navigated=true;
   history.replaceState(null,'',location.pathname+location.search+routes[button.id]);
  });
- await initialStateReady;
+
  if(requested&&!navigated&&requested!=='navWork')document.getElementById(requested)?.click();
 });

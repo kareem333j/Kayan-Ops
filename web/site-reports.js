@@ -7,7 +7,7 @@
     const siteSelect = document.getElementById('reportSiteName');
     
     // Switch to Site Reports Tab
-    navSiteReports.onclick = () => {
+    navSiteReports.onclick = async () => {
         document.querySelectorAll('.sidebar .nav').forEach(n => n.classList.remove('active'));
         navSiteReports.classList.add('active');
         document.body.classList.remove('fleet-mode');
@@ -22,7 +22,7 @@
             document.getElementById('reportDate').value = dateStr;
         }
 
-        // Fetch sites from state if available
+        if (!state) await openSites();
         if (typeof state !== 'undefined' && state.sites) {
             siteSelect.innerHTML = '<option value="">اختر الموقع...</option>' + state.sites.map(s => `<option value="${s.name || s.id}">${s.name || s.id}</option>`).join('');
         }

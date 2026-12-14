@@ -1,4 +1,5 @@
 """Flexible work register; all edits share the existing transactional audit/backup."""
+from core.db import read_batch
 import json
 import re
 import uuid
@@ -38,19 +39,27 @@ def initialize(db):
 
 
 def snapshot(store):
-    with store.lock, store.connect() as db:
-        columns=[dict(r) for r in db.execute('SELECT * FROM work_columns ORDER BY position')]
+    with store.reader() as db:
+        revision, columns, options, tasks, views = read_batch(
+            db,
+            ("SELECT value FROM meta WHERE key='revision'", ()),
+            ('SELECT * FROM work_columns ORDER BY position', ()),
+            ('SELECT column_id,value,completed FROM work_options ORDER BY rowid', ()),
+            ('SELECT * FROM work_tasks ORDER BY position,id', ()),
+            ('SELECT * FROM work_views ORDER BY name', ()),
+        )
+        columns = list(map(dict, columns))
         opts_by_col={}
-        for opt in db.execute('SELECT column_id,value,completed FROM work_options ORDER BY rowid'):
+        for opt in options:
             opts_by_col.setdefault(opt['column_id'],[]).append({'value':opt['value'],'completed':opt['completed']})
         for c in columns:
             c['options']=opts_by_col.get(c['id'],[])
         completed={r['value'] for c in columns if c['id']=='status' for r in c['options'] if r['completed']}
-        tasks=[dict(r) for r in db.execute('SELECT * FROM work_tasks ORDER BY position,id')]
+        tasks = list(map(dict, tasks))
         for r in tasks:
             r['cells']=json.loads(r['cells']);r['completed']=r['cells'].get('status','') in completed
-        return dict(columns=columns,rows=tasks,today=today(),revision=int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()[0]),
-                    views=[dict(id=r['id'],name=r['name'],settings=json.loads(r['settings'])) for r in db.execute('SELECT * FROM work_views ORDER BY name')])
+        return dict(columns=columns,rows=tasks,today=today(),revision=int(revision[0][0]),
+                    views=[dict(id=r['id'],name=r['name'],settings=json.loads(r['settings'])) for r in views])
 
 
 def clean(value, limit=6000):

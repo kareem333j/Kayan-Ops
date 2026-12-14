@@ -1,5 +1,6 @@
 """Dual database adapter: SQLite for local mode, PostgreSQL for cloud/Vercel."""
 import re
+from functools import lru_cache
 import sqlite3
 
 try:
@@ -159,13 +160,36 @@ class PgCursor:
             yield self._wrap(r)
 
 
+@lru_cache(maxsize=4)
+def _pool(dsn):
+    from psycopg_pool import ConnectionPool
+    return ConnectionPool(
+        dsn, min_size=0, max_size=4, max_idle=60, timeout=10,
+        kwargs=dict(row_factory=dict_row, prepare_threshold=None, connect_timeout=8),
+        check=ConnectionPool.check_connection,
+    )
+
+
+def read_batch(db, *queries):
+    """Send independent reads together. SQLite runs the same SQL directly."""
+    if not isinstance(db, PgConnection):
+        return [db.execute(sql, args).fetchall() for sql, args in queries]
+    with db._conn.pipeline():
+        # All result sets must describe the same revision, even during a save.
+        db._conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+        cursors = [db._conn.execute(translate_sql_for_postgres(sql), args)
+                   for sql, args in queries]
+    return [PgCursor(cur).fetchall() for cur in cursors]
+
+
 class PgConnection:
     backend = 'postgres'
 
     def __init__(self, dsn):
         if not HAS_PSYCOPG:
-            raise RuntimeError('psycopg is required for PostgreSQL connections. Install psycopg[binary].')
-        self._conn = psycopg.connect(dsn, row_factory=dict_row, autocommit=False)
+            raise RuntimeError('psycopg is required for PostgreSQL connections.')
+        self._pool = _pool(dsn)
+        self._conn = self._pool.getconn()
 
     def execute(self, sql, params=()):
         if sql.strip().upper().startswith('PRAGMA'):
@@ -196,7 +220,7 @@ class PgConnection:
         self._conn.rollback()
 
     def close(self):
-        self._conn.close()
+        self._pool.putconn(self._conn)
 
     def __enter__(self):
         return self

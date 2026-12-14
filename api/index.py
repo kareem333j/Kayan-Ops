@@ -1,23 +1,42 @@
 """Vercel Serverless WSGI entrypoint with lazy initialization and clear error reporting."""
 from pathlib import Path
 import sys
+from threading import Lock
+from time import perf_counter
 import traceback
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.wsgi_app import create_wsgi_app
+from core.wsgi_app import create_wsgi_app, static_response
 
 _CACHED_APP = None
+_INIT_LOCK = Lock()
 
 
 def app(environ, start_response):
     global _CACHED_APP
+    started = perf_counter()
     try:
         if _CACHED_APP is None:
-            _CACHED_APP = create_wsgi_app(seed=False)
-        return _CACHED_APP(environ, start_response)
+            public = static_response(environ, start_response)
+            if public is not None:
+                return public
+            with _INIT_LOCK:
+                if _CACHED_APP is None:
+                    _CACHED_APP = create_wsgi_app(seed=False)
+        ready = perf_counter()
+
+        def timed_response(status, headers, exc_info=None):
+            timing = (f'init;dur={(ready - started) * 1000:.1f}, '
+                      f'app;dur={(perf_counter() - ready) * 1000:.1f}')
+            headers.append(('Server-Timing', timing))
+            if exc_info is None:
+                return start_response(status, headers)
+            return start_response(status, headers, exc_info)
+
+        return _CACHED_APP(environ, timed_response)
     except Exception as exc:
         traceback.print_exc()
         body = (
