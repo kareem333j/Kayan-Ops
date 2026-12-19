@@ -1,6 +1,7 @@
 """Template-matched RTL work reports: one data selection for Excel, print and PDF."""
 import base64
 import math
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from html import escape
@@ -14,6 +15,7 @@ def period(data):
     return f"الأعمال المطلوبة من {data['from'] or 'بداية السجل'} إلى {data['to'] or 'نهاية السجل'}"
 
 
+@lru_cache(maxsize=1)
 def logo():
     from core.exports import report_logo
     result=report_logo()
@@ -103,10 +105,16 @@ def xlsx(data):
     out=BytesIO();wb.save(out);return out.getvalue()
 
 
-def html(data):
-    font=base64.b64encode((ROOT/'assets/fonts/Dubai-Regular.ttf').read_bytes()).decode()
-    bold=base64.b64encode((ROOT/'assets/fonts/Dubai-Bold.ttf').read_bytes()).decode()
-    pic=base64.b64encode(logo()).decode()
+def html(data, *, embed_assets=True):
+    def asset(path, mime):
+        if not embed_assets:
+            return '/assets/' + path
+        raw = logo() if mime == 'image/png' else (ROOT / 'assets' / path).read_bytes()
+        return f'data:{mime};base64,' + base64.b64encode(raw).decode()
+
+    font = asset('fonts/Dubai-Regular.ttf', 'font/ttf')
+    bold = asset('fonts/Dubai-Bold.ttf', 'font/ttf')
+    pic = asset('company-logo.png', 'image/png')
     columns=data['columns']
     # Extra-wide custom schemas continue on another horizontal panel, repeating identity.
     capacity=(340 if data['paper']=='A3' else 250) if data['orientation']=='landscape' else (240 if data['paper']=='A3' else 165)
@@ -120,7 +128,7 @@ def html(data):
     sections=[]
     for index,cols in enumerate(panels):
         weights=sum(c['width'] for c in cols)
-        header=f'<tr><td colspan="{len(cols)}" class="report-head"><div class="mast"><div>{escape(period(data))}</div><div class="print-date">تاريخ الطباعة<br><b>{escape(data["printed"])}</b></div><img src="data:image/png;base64,{pic}" alt="كيان جروب"></div></td></tr>'
+        header=f'<tr><td colspan="{len(cols)}" class="report-head"><div class="mast"><div>{escape(period(data))}</div><div class="print-date">تاريخ الطباعة<br><b>{escape(data["printed"])}</b></div><img src="{pic}" alt="كيان جروب"></div></td></tr>'
         header+='<tr>'+''.join(f'<th>{escape(c["label"])}</th>' for c in cols)+'</tr>'
         rows=[]
         for row in data['rows']:
@@ -130,7 +138,7 @@ def html(data):
         widths=''.join(f'<col style="width:{c["width"]/weights*100:.3f}%">' for c in cols)
         sections.append(f'<section><table><colgroup>{widths}</colgroup><thead>{header}</thead><tbody>{"".join(rows)}</tbody></table><footer>كيان جروب · {len(data["rows"])} عمل'+(f' · مجموعة أعمدة {index+1} / {len(panels)}' if len(panels)>1 else '')+'</footer></section>')
     content=f'''<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>جدول الأعمال — كيان</title><style>
-    @font-face{{font-family:Dubai;src:url(data:font/ttf;base64,{font})}}@font-face{{font-family:Dubai;src:url(data:font/ttf;base64,{bold});font-weight:700}}
+    @font-face{{font-family:Dubai;src:url({font})}}@font-face{{font-family:Dubai;src:url({bold});font-weight:700}}
     @page{{size:{data['paper']} {data['orientation']};margin:10mm 7mm 12mm}}
     *{{box-sizing:border-box}}body{{margin:0;color:#111827;font:12px Dubai,Arial;background:white}}table{{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}}thead{{display:table-header-group}}th,td{{border:1px solid #929292;padding:7px 6px;text-align:center;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}}th{{background:#fa9d8f;font-weight:700;font-size:13px}}tbody tr:nth-child(even){{background:#f2f2f2}}tbody tr.new{{background:#e2f3df}}tr.done td{{text-decoration:line-through;color:#52525b}}tr{{break-inside:avoid}}.report-head{{border:0;padding:0 0 14px}}.mast{{display:grid;grid-template-columns:1fr 1fr 1fr;gap:15px;align-items:center;text-align:right;font-size:17px;font-weight:bold;min-height:90px}}.mast img{{width:130px;height:85px;object-fit:contain;justify-self:end}}.print-date{{text-align:center;font-size:12px;font-weight:normal}}footer{{text-align:center;color:#777;padding:9px}}section+section{{break-before:page}}@media screen{{body{{padding:24px;max-width:1500px;margin:auto}}}}@media print{{*{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}}
     </style><body>{''.join(sections)}</body></html>'''
@@ -177,8 +185,11 @@ def pdf_reportlab(data):
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import Image as RLImage, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    reshaper = arabic_reshaper.ArabicReshaper()
+
+    @lru_cache(maxsize=2048)
     def ar(line):
-        return get_display(arabic_reshaper.reshape(str(line)))
+        return get_display(reshaper.reshape(str(line)))
 
     def para(value, char_limit, style, strike=False):
         out_lines = []
@@ -295,7 +306,7 @@ def pdf_reportlab(data):
             table_rows.append([Paragraph('', td_center) for _ in rtl_cols])
             row_styles.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.white))
 
-        tbl = LongTable(table_rows, colWidths=col_widths, repeatRows=1)
+        tbl = LongTable(table_rows, colWidths=col_widths, repeatRows=1, splitInRow=1)
         tbl.setStyle(TableStyle(row_styles))
         story.append(tbl)
 

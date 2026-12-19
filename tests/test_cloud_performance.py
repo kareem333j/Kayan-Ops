@@ -40,3 +40,32 @@ class CloudPerformanceTests(TestCase):
                     body = app(env, lambda status, headers: statuses.append(status))
                     self.assertEqual(statuses, ['200 OK'], body)
                     self.assertEqual(connect.call_count, 1 if path == '/api/auth/me' else 2)
+
+    def test_vercel_work_export_returns_pdf_in_one_request(self):
+        import io
+        import json
+        import os
+        from core import work_register
+        with TemporaryDirectory() as temp:
+            app = create_wsgi_app(temp)
+            db = store.Store(Path(temp) / 'kayan.sqlite3')
+            token, user = auth.login(db, 'admin', os.environ.get('KAYAN_ADMIN_PASS', 'Kayan@2026'))
+            ident = work_register.mutate(db, dict(action='save', revision=0,
+                                                  cells={'description': 'متابعة الأعمال'}))
+            request = json.dumps(dict(ids=[ident], revision=1, columns=['description'])).encode()
+            for fmt in ('html', 'pdf', 'xlsx'):
+                with self.subTest(fmt=fmt), patch.dict(os.environ, {'VERCEL': '1'}):
+                    result = {}
+                    env = {'PATH_INFO': '/api/works/export/' + fmt, 'REQUEST_METHOD': 'POST',
+                           'HTTP_COOKIE': 'kayan_session=' + token, 'HTTP_X_KAYAN_TOKEN': user['csrf_token'],
+                           'CONTENT_LENGTH': str(len(request)), 'wsgi.input': io.BytesIO(request)}
+                    body = b''.join(app(env, lambda status, headers: result.update(status=status, **dict(headers))))
+                    self.assertEqual(result['status'], '200 OK', body[:200])
+                    if fmt == 'html':
+                        self.assertIn(b'/assets/fonts/Dubai-Regular.ttf', body)
+                        self.assertNotIn(b'base64,', body)
+                    elif fmt == 'pdf':
+                        self.assertEqual(result['Content-Type'], 'application/pdf')
+                        self.assertTrue(body.startswith(b'%PDF-') and body.rstrip().endswith(b'%%EOF'))
+                    else:
+                        self.assertTrue(body.startswith(b'PK'))

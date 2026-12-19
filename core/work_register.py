@@ -38,15 +38,22 @@ def initialize(db):
         db.execute('INSERT OR IGNORE INTO work_options(column_id,value,completed) VALUES(?,?,?)',('status',value,done))
 
 
-def snapshot(store):
+def snapshot(store, *, report_ids=None):
+    tasks_query = ('SELECT * FROM work_tasks ORDER BY position,id', ())
+    views_query = ('SELECT * FROM work_views ORDER BY name', ())
+    if report_ids is not None:
+        predicate = 'id = ANY(?)' if store.is_postgres else 'id IN (SELECT value FROM json_each(?))'
+        ids = report_ids if store.is_postgres else json.dumps(report_ids)
+        tasks_query = ('SELECT id,cells,created_on FROM work_tasks WHERE ' + predicate, (ids,))
+        views_query = ('SELECT 1 WHERE FALSE', ())
     with store.reader() as db:
         revision, columns, options, tasks, views = read_batch(
             db,
             ("SELECT value FROM meta WHERE key='revision'", ()),
             ('SELECT * FROM work_columns ORDER BY position', ()),
             ('SELECT column_id,value,completed FROM work_options ORDER BY rowid', ()),
-            ('SELECT * FROM work_tasks ORDER BY position,id', ()),
-            ('SELECT * FROM work_views ORDER BY name', ()),
+            tasks_query,
+            views_query,
         )
         columns = list(map(dict, columns))
         opts_by_col={}
@@ -210,10 +217,10 @@ def mutate(store,data):
 
 
 def report(store,data):
-    snap=snapshot(store)
-    if data.get('revision')!=snap['revision']:raise ValueError('تغيرت البيانات؛ حدّث الجدول قبل التصدير')
     ids=data.get('ids'); keys=data.get('columns')
-    if not isinstance(ids,list) or not ids or len(set(ids))!=len(ids):raise ValueError('لا توجد أعمال محددة للتصدير')
+    if not isinstance(ids,list) or not ids or not all(isinstance(key,str) for key in ids) or len(set(ids))!=len(ids):raise ValueError('لا توجد أعمال محددة للتصدير')
+    snap=snapshot(store, report_ids=ids)
+    if data.get('revision')!=snap['revision']:raise ValueError('تغيرت البيانات؛ حدّث الجدول قبل التصدير')
     rows={r['id']:r for r in snap['rows']}; cols={c['id']:c for c in snap['columns']}
     if set(ids)-set(rows):raise ValueError('أعمال غير موجودة')
     if not isinstance(keys,list) or not keys or len(set(keys))!=len(keys) or set(keys)-set(cols):raise ValueError('اختر أعمدة صحيحة')

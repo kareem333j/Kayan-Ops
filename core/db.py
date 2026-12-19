@@ -2,6 +2,7 @@
 import re
 from functools import lru_cache
 import sqlite3
+from time import monotonic
 
 try:
     import psycopg
@@ -160,13 +161,20 @@ class PgCursor:
             yield self._wrap(r)
 
 
+def _check_idle_connection(conn):
+    # Avoid a network round trip between session validation and the data read.
+    if conn.closed or monotonic() - getattr(conn, '_kayan_returned', -float('inf')) >= 5:
+        from psycopg_pool import ConnectionPool
+        ConnectionPool.check_connection(conn)
+
+
 @lru_cache(maxsize=4)
 def _pool(dsn):
     from psycopg_pool import ConnectionPool
     return ConnectionPool(
         dsn, min_size=0, max_size=4, max_idle=60, timeout=10,
         kwargs=dict(row_factory=dict_row, prepare_threshold=None, connect_timeout=8),
-        check=ConnectionPool.check_connection,
+        check=_check_idle_connection,
     )
 
 
@@ -220,6 +228,7 @@ class PgConnection:
         self._conn.rollback()
 
     def close(self):
+        self._conn._kayan_returned = monotonic()
         self._pool.putconn(self._conn)
 
     def __enter__(self):
