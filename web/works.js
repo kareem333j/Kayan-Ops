@@ -415,8 +415,23 @@ window.createWorkChoices = ({options,manage}) => {
      const result=await response.json().catch(()=>({}));
      throw Error(result.error||`تعذر تجهيز التقرير (HTTP ${response.status}). حاول مرة أخرى.`);
     }
-    if(fmt==='html'){
+    let file=response, fallbackHtml;
+    if(fmt==='pdf'&&response.headers.get('X-Kayan-Chromium-Pdf')==='1'){
      const html=await response.text();
+     try{
+      file=await fetch('/api/pdf',{
+       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(20000),
+       body:JSON.stringify({html,format:request.paper,landscape:request.orientation==='landscape'})
+      });
+      if(!file.ok||!file.headers.get('Content-Type')?.includes('application/pdf'))throw Error();
+     }catch{
+      fallbackHtml=html;
+      error.textContent='تعذّر التنزيل المباشر. اختر «حفظ كملف PDF» من نافذة الطباعة.';
+      print=true;
+     }
+    }
+    if(fmt==='html'||fallbackHtml){
+     const html=fallbackHtml||await response.text();
      if(!frame.isConnected)return;
      await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error('تأخر تحميل المعاينة. يمكنك تنزيل الملف مباشرة.')),10000);
@@ -429,7 +444,7 @@ window.createWorkChoices = ({options,manage}) => {
      });
      if(print&&frame.isConnected){frame.contentWindow.focus();frame.contentWindow.print();}
     }else{
-     const blob=await response.blob();
+     const blob=await file.blob();
      if(!blob.size||(fmt==='pdf'&&await blob.slice(0,5).text()!=='%PDF-'))
       throw Error('لم يصل ملف صالح. حاول التصدير مرة أخرى.');
      const url=URL.createObjectURL(blob),a=document.createElement('a');

@@ -493,9 +493,16 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                             filename=f'جدول-الأعمال-{report["printed"]}.xlsx',
                         )
-                    render = work_exports.pdf_reportlab if _env_truthy('VERCEL') else work_exports.pdf
+                    if _env_truthy('VERCEL'):
+                        return build_response(
+                            start_response, work_exports.html(report, embed_assets=False),
+                            'text/html; charset=utf-8', extra_headers=[
+                                ('X-Kayan-Chromium-Pdf', '1'),
+                                ('X-Kayan-Pdf-Format', report['paper']),
+                                ('X-Kayan-Pdf-Landscape', '1' if report['orientation'] == 'landscape' else '0'),
+                            ])
                     return build_response(
-                        start_response, render(report), 'application/pdf',
+                        start_response, work_exports.pdf(report), 'application/pdf',
                         filename=f'جدول-الأعمال-{report["printed"]}.pdf',
                     )
 

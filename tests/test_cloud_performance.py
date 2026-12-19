@@ -41,7 +41,7 @@ class CloudPerformanceTests(TestCase):
                     self.assertEqual(statuses, ['200 OK'], body)
                     self.assertEqual(connect.call_count, 1 if path == '/api/auth/me' else 2)
 
-    def test_vercel_work_export_returns_pdf_in_one_request(self):
+    def test_vercel_work_pdf_uses_same_lightweight_template_as_preview(self):
         import io
         import json
         import os
@@ -62,10 +62,11 @@ class CloudPerformanceTests(TestCase):
                     body = b''.join(app(env, lambda status, headers: result.update(status=status, **dict(headers))))
                     self.assertEqual(result['status'], '200 OK', body[:200])
                     if fmt == 'html':
+                        preview = body
                         self.assertIn(b'/assets/fonts/Dubai-Regular.ttf', body)
                         self.assertNotIn(b'base64,', body)
                     elif fmt == 'pdf':
-                        self.assertEqual(result['Content-Type'], 'application/pdf')
-                        self.assertTrue(body.startswith(b'%PDF-') and body.rstrip().endswith(b'%%EOF'))
+                        self.assertEqual(result['X-Kayan-Chromium-Pdf'], '1')
+                        self.assertEqual(body, preview)
                     else:
                         self.assertTrue(body.startswith(b'PK'))

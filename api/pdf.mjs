@@ -1,6 +1,27 @@
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const assets = new Map();
+function inlineAssets(html) {
+  for (const [path, type] of [
+    ['/assets/fonts/Dubai-Regular.ttf', 'font/ttf'],
+    ['/assets/fonts/Dubai-Bold.ttf', 'font/ttf'],
+    ['/assets/company-logo.png', 'image/png'],
+  ]) {
+    const marker = type === 'image/png' ? 'src="' + path + '"' : 'url(' + path + ')';
+    if (!html.includes(marker)) continue;
+    if (!assets.has(path)) {
+      const bytes = readFileSync(join(process.cwd(), path));
+      assets.set(path, 'data:' + type + ';base64,' + bytes.toString('base64'));
+    }
+    html = html.replaceAll(marker, marker.replace(path, assets.get(path)));
+  }
+  return html;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -32,13 +53,20 @@ export default async function handler(req, res) {
       args: chromium.args,
       executablePath,
       headless: 'shell',
+      timeout: 10000,
     });
 
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'load' });
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', request => request.url().startsWith('data:')
+      ? request.continue() : request.abort());
+    await page.emulateMediaType('print');
+    await page.setContent(inlineAssets(html), { waitUntil: 'load', timeout: 8000 });
     await page.evaluate(async () => {
+      await Promise.all([document.fonts.load('12px Dubai'), document.fonts.load('bold 12px Dubai'),
+        ...Array.from(document.images, image => image.decode())]);
       await document.fonts.ready;
-      return true;
     });
 
     const pdfBuffer = await page.pdf({
@@ -54,7 +82,7 @@ export default async function handler(req, res) {
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).send(Buffer.from(pdfBuffer));
+    res.status(200).end(Buffer.from(pdfBuffer));
   } catch (err) {
     console.error('PDF generation error:', err);
     res.status(500).json({ error: `فشل توليد PDF: ${err.message}` });
