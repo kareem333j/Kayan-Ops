@@ -330,6 +330,15 @@ def daily_xlsx(snapshot, day, site_id, owner_id=None):
     return output.getvalue()
 
 
+def _site_heading_font():
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    name = 'KayanSiteBold'
+    if name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(name, str(LOGO_PATH.parent / 'fonts' / 'Dubai-Bold.ttf')))
+    return name
+
+
 def _pdf_arabic(value):
     import arabic_reshaper
     from bidi.algorithm import get_display
@@ -380,7 +389,10 @@ def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
             line = (line+' '+word).strip()
         if line:
             lines.append(line)
-        return Paragraph('<br/>'.join(escape(ar(line)) for line in lines),ParagraphStyle('Cell',parent=style,textColor=colors.HexColor('#'+color)))
+        return Paragraph('<br/>'.join(escape(ar(line)) for line in lines),ParagraphStyle(
+            'Cell', parent=style, textColor=colors.HexColor('#'+color),
+            fontName=_site_heading_font() if color == 'FFFFFF' else style.fontName,
+            fontSize=13 if color == 'FFFFFF' else 10, leading=18 if color == 'FFFFFF' else 15))
     stream = BytesIO()
     page_size = A4 if is_daily else landscape(A4)
     page_width,page_height = page_size
@@ -592,18 +604,18 @@ def range_xlsx(rng_snapshot):
     ws.title = 'قوة المواقع'
     ws.sheet_view.rightToLeft = True
     ws.sheet_view.showGridLines = False
-    ws.sheet_view.zoomScale = 85
+    ws.sheet_view.zoomScale = 105 if n <= 9 else 90
 
     # ── Column widths ──────────────────────────────────────────────────────
     # Label column A = fixed 40, day columns shrink by count, total col last.
-    DAY_MAX_WIDTH = 9.5
+    DAY_MAX_WIDTH = 14 if n <= 9 else 11
     DAY_MIN_WIDTH = 5.5
     day_col_width = max(DAY_MIN_WIDTH, min(DAY_MAX_WIDTH, 200 / n))
     ws.column_dimensions['A'].width = 40
     for c in range(2, n + 2):
         ws.column_dimensions[letter(c)].width = day_col_width
     total_col = n + 2
-    ws.column_dimensions[letter(total_col)].width = 9
+    ws.column_dimensions[letter(total_col)].width = 14
 
     thin = Side(style='thin', color=GRID_COLOR)
 
@@ -659,7 +671,7 @@ def range_xlsx(rng_snapshot):
         # Site heading row
         ws.merge_cells(start_row=current_row, start_column=1, end_row=current_row, end_column=total_cols)
         heading_cell = ws.cell(current_row, 1, f'{site}  ·  {owner or "بدون جهة"}')
-        heading_cell.font = Font(name='Arial', size=12, bold=True, color='FFFFFF')
+        heading_cell.font = Font(name='Arial', size=15, bold=True, color='FFFFFF')
         heading_cell.fill = PatternFill('solid', fgColor=theme['accent'])
         heading_cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True, readingOrder=2)
         heading_cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -676,7 +688,7 @@ def range_xlsx(rng_snapshot):
             row_total = sum(v or 0 for v in row['values'])
             ws.cell(current_row, total_col, row_total)
             cached[f"{letter(total_col)}{current_row}"] = row_total
-            ws.row_dimensions[current_row].height = max(28, 17 * ((len(row['label']) + 29) // 30))
+            ws.row_dimensions[current_row].height = max(30, 21 * ((len(row['label']) + 25) // 26))
             current_row += 1
         data_last = current_row - 1
 
@@ -712,7 +724,7 @@ def range_xlsx(rng_snapshot):
                 else:
                     fgColor = theme['light'] if r % 2 == 0 else 'FFFFFF'
                 cell.fill = PatternFill('solid', fgColor=fgColor)
-                cell.font = Font(name='Arial', size=11,
+                cell.font = Font(name='Arial', size=13 if n <= 9 else 11,
                                  bold=(is_sub or is_total_col or col == 1),
                                  color='203648')
                 cell.alignment = Alignment(
@@ -762,7 +774,8 @@ def range_xlsx(rng_snapshot):
     ws.print_area = f'A1:{letter(total_cols)}{total_row}'
     ws.page_setup.orientation = 'landscape'
     ws.page_setup.paperSize = ws.PAPERSIZE_A3
-    ws.page_setup.fitToWidth = 1
+    ws.print_title_cols = "A:A"
+    ws.page_setup.fitToWidth = (n + 23) // 24
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.sheet_properties.pageSetUpPr.autoPageBreaks = True
@@ -803,10 +816,10 @@ def range_xlsx(rng_snapshot):
 def range_pdf(rng_snapshot):
     """Multi-day range PDF — one table per site, auto-scaled to A3 landscape."""
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A3, landscape
+    from reportlab.lib.pagesizes import A3, A4, landscape
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.platypus import SimpleDocTemplate, LongTable, TableStyle, Spacer, KeepTogether
+    from reportlab.platypus import SimpleDocTemplate, LongTable, TableStyle, Spacer, KeepTogether, PageBreak
     from reportlab.lib.styles import ParagraphStyle
     from xml.sax.saxutils import escape as xml_escape
 
@@ -830,7 +843,18 @@ def range_pdf(rng_snapshot):
 
     ar = _pdf_arabic
 
-    base_style = ParagraphStyle('ArabicBase', fontName='KayanArabic', fontSize=9, leading=13, alignment=2)
+    # Balance panels so a long range never ends with a single compressed column.
+    panels = (n + 15) // 16
+    count = (n + panels - 1) // panels
+    page_size = landscape(A4 if n <= 9 else A3)
+    page_width, page_height = page_size
+    margin = 24
+    usable_width = page_width - 2 * margin - 12  # SimpleDocTemplate frame padding
+    data_font_sz = 14 if count <= 7 else 12 if count <= 12 else 11
+    hdr_font_sz = data_font_sz
+    leading = data_font_sz + 5
+    base_style = ParagraphStyle('ArabicBase', fontName='KayanArabic',
+                                fontSize=data_font_sz, leading=leading, alignment=2)
 
     from reportlab.platypus import Paragraph
 
@@ -844,7 +868,10 @@ def range_pdf(rng_snapshot):
             lines.append(line)
         return Paragraph('<br/>'.join(xml_escape(ar(l)) for l in lines),
                          ParagraphStyle('Cell', parent=base_style,
-                                        textColor=colors.HexColor('#' + '203648')))
+                                        textColor=colors.HexColor('#' + color),
+                                        fontName=_site_heading_font() if color == 'FFFFFF' else base_style.fontName,
+                                        fontSize=data_font_sz + 2 if color == 'FFFFFF' else data_font_sz,
+                                        leading=leading + 2 if color == 'FFFFFF' else leading))
 
     def _pdf_day_label(day_str):
         from datetime import date
@@ -852,23 +879,29 @@ def range_pdf(rng_snapshot):
         idx = (d.weekday() - 4) % 7
         return ar(DAYS[idx]) + '\n' + day_str[5:].replace('-', '/')
 
-    page_size = landscape(A3)
-    page_width, page_height = page_size
-    margin = 24
-    usable_width = page_width - 2 * margin
-
-    # Dynamic font sizes
-    hdr_font_sz = 8 if n <= 15 else (7 if n <= 22 else 6)
-    data_font_sz = 8 if n <= 15 else (7 if n <= 22 else 6.5)
-
-    # Column widths (RTL): [Total] + [Days...] + [Label]
-    label_w = max(180, usable_width * 0.28)
-    day_col_w = (usable_width - label_w) / (n + 1)   # +1 for total column
-    day_col_w = max(20, min(day_col_w, 52))
-    label_w = usable_width - day_col_w * (n + 1)
-
-    # RTL order: col 0 is Total, col 1..n is Days (reversed), col -1 is Label
-    col_widths = [day_col_w] + [day_col_w] * n + [label_w]
+    def append_panels(rows, commands, summary=False):
+        # Keep the full-range total, RTL dates and site label on every panel.
+        for panel in range(panels):
+            start = panel * n // panels
+            stop = (panel + 1) * n // panels
+            width = stop - start
+            total_w = 82
+            label_w = usable_width * max(.30, .54 - .027 * width)
+            day_w = (usable_width - label_w - total_w) / width
+            subset = [[row[0], *row[1+n-stop:1+n-start], row[-1]] for row in rows]
+            if panels > 1:
+                subset[0 if summary else 1][0] = ar('إجمالي') + '\n' + ar('الفترة')
+            table = LongTable(subset, colWidths=[total_w] + [day_w]*width + [label_w],
+                              repeatRows=1 if summary else 2, hAlign='CENTER')
+            table.setStyle(TableStyle(commands + [
+                ('LEADING', (0, 0), (-1, -1), leading),
+                ('LEFTPADDING', (0, 0), (-1, -1), 3),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ]))
+            if panel:
+                story.append(PageBreak())
+            story.append(KeepTogether([table]) if summary else table)
+            story.append(Spacer(1, 10))
 
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=page_size,
@@ -897,7 +930,6 @@ def range_pdf(rng_snapshot):
         commands = [
             ('FONTNAME',    (0, 0), (-1, -1), 'KayanArabic'),
             ('FONTSIZE',    (0, 0), (-1, -1), data_font_sz),
-            ('LEADING',     (0, 0), (-1, -1), 10 if n > 15 else 12),
             ('ALIGN',       (0, 0), (-1, -1), 'CENTER'),
             ('VALIGN',      (0, 0), (-1, -1), 'MIDDLE'),
             ('TEXTCOLOR',   (0, 0), (-1, -1), colors.HexColor('#203648')),
@@ -919,7 +951,7 @@ def range_pdf(rng_snapshot):
             vals = row['values']
             row_total = sum(v or 0 for v in vals)
             rev_data = [v if v is not None else 0 for v in reversed(vals)]
-            table_rows.append([row_total] + rev_data + [para(row['label'], limit=55)])
+            table_rows.append([row_total] + rev_data + [para(row['label'], limit=32)])
             idx = len(table_rows) - 1
             commands.append(('BACKGROUND', (0, idx), (-1, idx), color('light')))
             commands.append(('BACKGROUND', (0, idx), (0, idx), colors.HexColor('#' + TOTAL_FILL)))
@@ -937,9 +969,7 @@ def range_pdf(rng_snapshot):
             ('NOSPLIT',     (0, idx - 1), (-1, idx)),
         ]
 
-        table = LongTable(table_rows, colWidths=col_widths, repeatRows=2, hAlign='CENTER')
-        table.setStyle(TableStyle(commands))
-        story += [table, Spacer(1, 10)]
+        append_panels(table_rows, commands)
 
     # ── Summary table ──────────────────────────────────────────────────────
     SUMMARY_SITE_ORDER = [
@@ -976,7 +1006,7 @@ def range_pdf(rng_snapshot):
     for (_sid, owner, site), rows in groups.items():
         col_sums = [sum(r['values'][i] or 0 for r in rows) for i in range(n)]
         site_grand = sum(col_sums)
-        summary_map[site] = [site_grand] + list(reversed(col_sums)) + [para(f'إجمالي {site}', limit=55)]
+        summary_map[site] = [site_grand] + list(reversed(col_sums)) + [para(f'إجمالي {site}', limit=32)]
 
     summary_rows = []
     summary_header = [ar('الإجمالي')] + [_pdf_day_label(d) for d in reversed(days)] + [ar('الموقع')]
@@ -1026,12 +1056,9 @@ def range_pdf(rng_snapshot):
         ('BOX',         (0, 0), (-1, -1), 1.0, colors.HexColor('#' + TOTAL_EDGE)),
     ]
 
-    summary_table = LongTable(summary_rows, colWidths=col_widths, hAlign='CENTER')
-    summary_table.setStyle(TableStyle(summary_commands))
-    if len(groups) > 1:
-        from reportlab.platypus import PageBreak
+    if len(groups) > 1 or panels > 1:
         story.append(PageBreak())
-    story.append(KeepTogether([summary_table]))
+    append_panels(summary_rows, summary_commands, summary=True)
 
     # ── Page header callback ───────────────────────────────────────────────
     right = page_width - margin
@@ -1047,7 +1074,7 @@ def range_pdf(rng_snapshot):
         c.setFont('KayanArabic', 16)
         c.setFillColor(colors.HexColor('#163B50'))
         c.drawRightString(right, page_height - 28, ar('قوة المواقع والمعدات'))
-        c.setFont('KayanArabic', 9)
+        c.setFont('KayanArabic', 11)
         c.setFillColor(colors.HexColor('#526579'))
         c.drawRightString(right, page_height - 46,
                           ar(f"من {rng_snapshot['from_day']} إلى {rng_snapshot['to_day']}"
