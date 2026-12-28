@@ -391,20 +391,122 @@ window.createWorkChoices = ({options,manage}) => {
  nav.onclick=async()=>{if(pending.size)return toast('احفظ تعديلات قوة المواقع أولًا',true);document.body.classList.remove('fleet-mode','site-reports-mode');document.body.classList.add('works-mode');document.querySelectorAll('.sidebar .nav').forEach(n=>n.classList.remove('active'));nav.classList.add('active');panel.hidden=false;if(!loaded)await refresh();};
  document.querySelectorAll('.sidebar .nav').forEach(btn=>{if(btn===nav)return;btn.addEventListener('click',ev=>{if(!panel.hidden&&drafts.size){ev.preventDefault();ev.stopImmediatePropagation();toast('احفظ تعديلات جدول الأعمال أو ألغها قبل الانتقال',true);return;}document.body.classList.remove('works-mode');panel.hidden=true;nav.classList.remove('active');},true);});
  byId('modal').addEventListener('close',()=>byId('modal').classList.remove('work-wide'));
+ function buildZip(files){
+  const enc=new TextEncoder();
+  const crcTable=new Uint32Array(256);
+  for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);crcTable[i]=c>>>0;}
+  const crc32=bytes=>{let c=0xffffffff;for(let i=0;i<bytes.length;i++)c=crcTable[(c^bytes[i])&0xff]^(c>>>8);return(c^0xffffffff)>>>0;};
+  const localParts=[],centralParts=[];
+  let offset=0;
+  for(const file of files){
+   const name=enc.encode(file.name),data=file.bytes,crc=crc32(data),len=data.length;
+   const lh=new DataView(new ArrayBuffer(30));
+   lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);
+   lh.setUint16(8,0,true);lh.setUint16(10,0,true);lh.setUint16(12,0,true);
+   lh.setUint32(14,crc,true);lh.setUint32(18,len,true);lh.setUint32(22,len,true);
+   lh.setUint16(26,name.length,true);lh.setUint16(28,0,true);
+   localParts.push(new Uint8Array(lh.buffer),name,data);
+
+   const ch=new DataView(new ArrayBuffer(46));
+   ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);
+   ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,0,true);ch.setUint16(14,0,true);
+   ch.setUint32(16,crc,true);ch.setUint32(20,len,true);ch.setUint32(24,len,true);
+   ch.setUint16(28,name.length,true);ch.setUint16(30,0,true);ch.setUint16(32,0,true);
+   ch.setUint16(34,0,true);ch.setUint16(36,0,true);ch.setUint32(38,0,true);
+   ch.setUint32(42,offset,true);
+   centralParts.push(new Uint8Array(ch.buffer),name);
+   offset+=30+name.length+len;
+  }
+  let centralSize=0;for(const p of centralParts)centralSize+=p.length;
+  const eocd=new DataView(new ArrayBuffer(22));
+  eocd.setUint32(0,0x06054b50,true);eocd.setUint16(4,0,true);eocd.setUint16(6,0,true);
+  eocd.setUint16(8,files.length,true);eocd.setUint16(10,files.length,true);
+  eocd.setUint32(12,centralSize,true);eocd.setUint32(16,offset,true);eocd.setUint16(20,0,true);
+  return new Blob([...localParts,...centralParts,new Uint8Array(eocd.buffer)],{type:'application/zip'});
+ }
  byId('workPrint').onclick=async()=>{
   if(!await ready())return;
-  modal('معاينة وطباعة وتصدير الأعمال',`<div class="work-form"><div class="form-grid"><div class="field full"><label>عنوان التقرير (الجملة أعلى التقرير)</label><input type="text" id="wpTitle" placeholder="مثال: الأعمال المطلوبة (17/10 حتي 22/10)... أو اتركه فارغًا للعنوان التلقائي" maxlength="200"></div><div class="field"><label>الأعمال المراد تصديرها</label><select id="wpScope"><option value="filtered">نتائج البحث والفلاتر الحالية (${visible().length})</option><option value="all">كل الأعمال الحالية (${data.rows.filter(r=>!r.archived).length})</option><option value="selected">الأعمال المحددة (${selected.size})</option><option value="everything">كل الأعمال مع الأرشيف (${data.rows.length})</option></select></div><div class="field"><label>اتجاه الصفحة</label><select id="wpOrientation"><option value="landscape">أفقي — Landscape</option><option value="portrait">رأسي — Portrait</option></select></div><div class="field"><label>صفوف فارغة في نهاية الجدول للملاحظات اليدوية</label><input type="number" id="wpBlankRows" value="0" min="0" max="200" step="1"><small>لا تُضاف إلى سجلات الأعمال ولا تُحسب ضمن عدد المهام.</small></div><div class="field"><label>حجم الورق</label><select id="wpPaper"><option>A4</option><option>A3</option></select></div><div class="field"><label>الأعمال من (افتراضي إذا لم يُحدد عنوان)</label><input type="date" id="wpFrom"></div><div class="field"><label>الأعمال إلى (افتراضي إذا لم يُحدد عنوان)</label><input type="date" id="wpTo"></div><div class="field"><label>تاريخ الطباعة</label><input type="date" id="wpPrinted" value="${data.today}" required></div></div><label><input type="checkbox" id="wpOpen" style="width:auto"> غير المكتمل فقط</label><p class="work-help">التقرير بنفس ترتيب العرض والأعمدة الظاهرة. يمكنك كتابة أي عنوان حر بالأعلى أو تركه فارغًا ليُكتب تلقائيًا حسب تواريخ السجل. Excel يضبط العرض على صفحة واحدة.</p><p id="wpError" class="form-error" role="alert"></p><div class="form-actions"><button class="button secondary" id="wpPreview">تحديث المعاينة</button><button class="button secondary" id="wpPrint">طباعة</button><button class="button primary" id="wpPdf">تنزيل PDF</button><button class="button secondary" id="wpExcel">تنزيل Excel</button></div><iframe title="معاينة جدول الأعمال" id="wpFrame" class="work-print-preview"></iframe></div>`);byId('modal').classList.add('work-wide');
-  const payload=()=>{const scope=byId('wpScope').value;let rows=scope==='filtered'?visible():scope==='selected'?visible().filter(r=>selected.has(r.id)):sorted(data.rows.filter(r=>scope==='everything'||!r.archived));return {revision:data.revision,ids:rows.map(r=>r.id),columns:columns().map(c=>c.id),orientation:byId('wpOrientation').value,paper:byId('wpPaper').value,from:byId('wpFrom').value,to:byId('wpTo').value,title:byId('wpTitle').value.trim(),printed:byId('wpPrinted').value,blank_rows:Number(byId('wpBlankRows').value),unfinished:byId('wpOpen').checked};};
+  const splitCols=data.columns.filter(c=>c.kind==='select');
+  const splitOptions=splitCols.map(c=>`<option value="${e(c.id)}">كل ${e(c.label)} في ملف PDF منفصل</option>`).join('');
+  modal('معاينة وطباعة وتصدير الأعمال',`<div class="work-form"><div class="form-grid"><div class="field full"><label>عنوان التقرير (الجملة أعلى التقرير)</label><input type="text" id="wpTitle" placeholder="مثال: الأعمال المطلوبة (17/10 حتي 22/10)... أو اتركه فارغًا للعنوان التلقائي" maxlength="200"></div><div class="field"><label>الأعمال المراد تصديرها</label><select id="wpScope"><option value="filtered">نتائج البحث والفلاتر الحالية (${visible().length})</option><option value="all">كل الأعمال الحالية (${data.rows.filter(r=>!r.archived).length})</option><option value="selected">الأعمال المحددة (${selected.size})</option><option value="everything">كل الأعمال مع الأرشيف (${data.rows.length})</option></select></div><div class="field"><label>تقسيم وتصدير PDF منفصل حسب</label><select id="wpSplitBy"><option value="">ملف واحد مجمع (الوضع العادي)</option>${splitOptions}</select></div><div class="field"><label>اتجاه الصفحة</label><select id="wpOrientation"><option value="landscape">أفقي — Landscape</option><option value="portrait">رأسي — Portrait</option></select></div><div class="field"><label>صفوف فارغة في نهاية الجدول للملاحظات اليدوية</label><input type="number" id="wpBlankRows" value="0" min="0" max="200" step="1"><small>لا تُضاف إلى سجلات الأعمال ولا تُحسب ضمن عدد المهام.</small></div><div class="field"><label>حجم الورق</label><select id="wpPaper"><option>A4</option><option>A3</option></select></div><div class="field"><label>الأعمال من (افتراضي إذا لم يُحدد عنوان)</label><input type="date" id="wpFrom"></div><div class="field"><label>الأعمال إلى (افتراضي إذا لم يُحدد عنوان)</label><input type="date" id="wpTo"></div><div class="field"><label>تاريخ الطباعة</label><input type="date" id="wpPrinted" value="${data.today}" required></div></div><label><input type="checkbox" id="wpOpen" style="width:auto"> غير المكتمل فقط</label><p class="work-help">التقرير بنفس ترتيب العرض والأعمدة الظاهرة. يمكنك كتابة أي عنوان حر بالأعلى أو تركه فارغًا ليُكتب تلقائيًا حسب تواريخ السجل. عند اختيار «تقسيم حسب» يتم تصدير ملف PDF منفصل لكل مجموعة داخل ملف ZIP واحد. Excel يضبط العرض على صفحة واحدة.</p><p id="wpStatus" class="work-status" role="status" hidden></p><p id="wpError" class="form-error" role="alert"></p><div class="form-actions"><button class="button secondary" id="wpPreview">تحديث المعاينة</button><button class="button secondary" id="wpPrint">طباعة</button><button class="button primary" id="wpPdf">تنزيل PDF</button><button class="button primary" id="wpBatchPdf" hidden>تنزيل ملفات PDF منفصلة (ZIP)</button><button class="button secondary" id="wpExcel">تنزيل Excel</button></div><iframe title="معاينة جدول الأعمال" id="wpFrame" class="work-print-preview"></iframe></div>`);byId('modal').classList.add('work-wide');
+  const scopedRows=()=>{const scope=byId('wpScope').value;let rows=scope==='filtered'?visible():scope==='selected'?visible().filter(r=>selected.has(r.id)):sorted(data.rows.filter(r=>scope==='everything'||!r.archived));if(byId('wpOpen').checked)rows=rows.filter(r=>!isDone(r));return rows;};
+  const buildGroups=()=>{const splitKey=byId('wpSplitBy').value;if(!splitKey)return [];const col=data.columns.find(c=>c.id===splitKey);const map=new Map();for(const r of scopedRows()){const val=String(current(r)[splitKey]||'').trim()||`بدون ${col?.label||'تحديد'}`;if(!map.has(val))map.set(val,[]);map.get(val).push(r);}return [...map.entries()].map(([label,rows])=>({colLabel:col?.label||'',label,rows}));};
+  const updateSplitUI=()=>{const splitKey=byId('wpSplitBy').value,batchBtn=byId('wpBatchPdf'),pdfBtn=byId('wpPdf');if(!batchBtn||!pdfBtn)return;if(splitKey){const groups=buildGroups();batchBtn.hidden=false;batchBtn.textContent=`تنزيل ${groups.length} ملف PDF منفصل (ZIP)`;batchBtn.disabled=groups.length===0;pdfBtn.classList.remove('primary');pdfBtn.classList.add('secondary');}else{batchBtn.hidden=true;pdfBtn.classList.add('primary');pdfBtn.classList.remove('secondary');}};
+  const payload=(overrideRows=null,overrideTitle=null)=>{const scope=byId('wpScope').value;const rows=overrideRows||(scope==='filtered'?visible():scope==='selected'?visible().filter(r=>selected.has(r.id)):sorted(data.rows.filter(r=>scope==='everything'||!r.archived)));return {revision:data.revision,ids:rows.map(r=>r.id),columns:columns().map(c=>c.id),orientation:byId('wpOrientation').value,paper:byId('wpPaper').value,from:byId('wpFrom').value,to:byId('wpTo').value,title:overrideTitle!==null?overrideTitle:byId('wpTitle').value.trim(),printed:byId('wpPrinted').value,blank_rows:Number(byId('wpBlankRows').value),unfinished:byId('wpOpen').checked};};
   let exporting=false;
   let pendingPreview=false;
+  async function fetchPdfBlob(request){
+   const response=await fetch('/api/works/export/pdf',{
+    method:'POST',headers:{'Content-Type':'application/json','X-Kayan-Token':data.token},
+    body:JSON.stringify(request),signal:AbortSignal.timeout(35000)
+   });
+   if(!response.ok){
+    const result=await response.json().catch(()=>({}));
+    throw Error(result.error||`تعذر تجهيز التقرير (HTTP ${response.status}). حاول مرة أخرى.`);
+   }
+   let file=response;
+   if(response.headers.get('X-Kayan-Chromium-Pdf')==='1'){
+    const html=await response.text();
+    file=await fetch('/api/pdf',{
+     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(25000),
+     body:JSON.stringify({html,format:request.paper,landscape:request.orientation==='landscape'})
+    });
+    if(!file.ok||!file.headers.get('Content-Type')?.includes('application/pdf'))throw Error('تعذر توليد ملف PDF عبر السحابة.');
+   }
+   const blob=await file.blob();
+   if(!blob.size||await blob.slice(0,5).text()!=='%PDF-')throw Error('لم يصل ملف PDF صالح.');
+   return blob;
+  }
+  async function exportBatchPdf(){
+   if(exporting)return;
+   const error=byId('wpError'),status=byId('wpStatus'),frame=byId('wpFrame');
+   if(!error||!status||!frame)return;
+   const groups=buildGroups();
+   if(!groups.length){error.textContent='لا توجد أعمال توافق اختيارات التصدير.';return;}
+   exporting=true;error.textContent='';status.hidden=false;
+   const buttons=['wpPreview','wpPrint','wpPdf','wpBatchPdf','wpExcel'].map(id=>byId(id));
+   buttons.forEach(button=>{if(button)button.disabled=true;});
+   try{
+    const baseTitle=byId('wpTitle').value.trim();
+    const fromTxt=byId('wpFrom').value||'بداية السجل',toTxt=byId('wpTo').value||'نهاية السجل';
+    const files=[],usedNames=new Set();
+    for(let i=0;i<groups.length;i++){
+     const g=groups[i];
+     status.textContent=`جارٍ تجهيز ملف ${i+1} من ${groups.length}: ${g.label}…`;
+     const groupTitle=baseTitle?`${baseTitle} — ${g.label}`:`${g.colLabel}: ${g.label} (من ${fromTxt} إلى ${toTxt})`;
+     const blob=await fetchPdfBlob(payload(g.rows,groupTitle));
+     const bytes=new Uint8Array(await blob.arrayBuffer());
+     const safeBase=g.label.replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').trim()||`مجموعة-${i+1}`;
+     let fileName=`${safeBase}-${byId('wpPrinted').value}.pdf`,n=2;
+     while(usedNames.has(fileName)){fileName=`${safeBase}-${n++}-${byId('wpPrinted').value}.pdf`;}
+     usedNames.add(fileName);
+     files.push({name:fileName,bytes});
+    }
+    const zipBlob=buildZip(files);
+    const colLabel=(groups[0].colLabel||'التصنيف').replace(/[\\/:*?"<>|\x00-\x1f]/g,'-');
+    const url=URL.createObjectURL(zipBlob),a=document.createElement('a');
+    a.href=url;a.download=`جدول-الأعمال-حسب-${colLabel}-${byId('wpPrinted').value}.zip`;
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    status.textContent=`تم تجهيز وتنزيل ${files.length} ملف PDF منفصل داخل ملف ZIP بنجاح.`;
+   }catch(err){
+    status.hidden=true;
+    error.textContent=err.name==='TimeoutError'?'انتهت مهلة تجهيز أحد الملفات. حاول مرة أخرى.':err.message;
+   }finally{
+    exporting=false;
+    buttons.forEach(button=>{if(button)button.disabled=false;});
+    updateSplitUI();
+   }
+  }
   async function exportReport(fmt,print=false){
    if(exporting){if(fmt==='html')pendingPreview=true;return;}
-   const error=byId('wpError'),frame=byId('wpFrame');
+   const error=byId('wpError'),status=byId('wpStatus'),frame=byId('wpFrame');
    if(!error||!frame)return;
    exporting=true;
    error.textContent='';
-   const buttons=['wpPreview','wpPrint','wpPdf','wpExcel'].map(id=>byId(id));
-   buttons.forEach(button=>button.disabled=true);
+   if(status)status.hidden=true;
+   const buttons=['wpPreview','wpPrint','wpPdf','wpBatchPdf','wpExcel'].map(id=>byId(id));
+   buttons.forEach(button=>{if(button)button.disabled=true;});
    try{
     const request=payload();
     const response=await fetch('/api/works/export/'+fmt,{
@@ -457,13 +559,16 @@ window.createWorkChoices = ({options,manage}) => {
     error.textContent=err.name==='TimeoutError'?'انتهت مهلة تجهيز التقرير. جرّب تحديد عدد أقل من الصفوف.':err.message;
    }finally{
     exporting=false;
-    buttons.forEach(button=>button.disabled=false);
+    buttons.forEach(button=>{if(button)button.disabled=false;});
+    updateSplitUI();
     if(pendingPreview&&frame.isConnected){pendingPreview=false;void exportReport('html');}
    }
   }
-  byId('wpPreview').onclick=()=>exportReport('html');byId('wpPrint').onclick=()=>exportReport('html',true);byId('wpPdf').onclick=()=>exportReport('pdf');byId('wpExcel').onclick=()=>exportReport('xlsx');
+  byId('wpPreview').onclick=()=>exportReport('html');byId('wpPrint').onclick=()=>exportReport('html',true);byId('wpPdf').onclick=()=>exportReport('pdf');byId('wpBatchPdf').onclick=()=>exportBatchPdf();byId('wpExcel').onclick=()=>exportReport('xlsx');
+  byId('wpSplitBy').onchange=()=>updateSplitUI();
   let wpTitleDebounce;byId('wpTitle').oninput=()=>{clearTimeout(wpTitleDebounce);wpTitleDebounce=setTimeout(()=>exportReport('html'),400);};
-  for(const id of ['wpScope','wpOrientation','wpPaper','wpBlankRows','wpFrom','wpTo','wpPrinted','wpOpen']){byId(id).onchange=()=>exportReport('html');}
+  for(const id of ['wpScope','wpOrientation','wpPaper','wpBlankRows','wpFrom','wpTo','wpPrinted','wpOpen']){byId(id).onchange=()=>{updateSplitUI();exportReport('html');};}
+  updateSplitUI();
   await exportReport('html');
  };
 

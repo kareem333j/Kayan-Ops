@@ -1059,3 +1059,14 @@ input[data-work-choice] { padding-inline-end: 28px !important; background-image:
 .work-choice-popup .work-choice-rename:hover { background:#dff1ee; }
 .work-choice-popup .work-choice-help { margin:6px; color:#647787; font-size:12px; line-height:1.7; }
 .work-choice-popup button:focus-visible { outline:2px solid #17697a; outline-offset:0; }
+
+.work-status {
+    margin: 8px 0 0;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--teal-soft);
+    border: 1px solid #b7d7df;
+    color: var(--navy);
+    font-size: 0.84rem;
+    font-weight: 500;
+}
