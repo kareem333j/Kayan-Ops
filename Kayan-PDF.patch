@@ -1,0 +1,71 @@
+diff --git a/core/exports.py b/core/exports.py
+index 6b4ae4e..4ce8e02 100644
+--- a/core/exports.py
++++ b/core/exports.py
+@@ -351,7 +351,8 @@ def pdf(snapshot, cutoff, site_id=None, owner_id=None, period='weekly'):
+     if logo:
+         from reportlab.lib.utils import ImageReader
+         logo_image = ImageReader(logo[0])
+-    font = next((p for p in [Path('C:/Windows/Fonts/arial.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()),None)
++    font = next((p for p in [Path('C:/Windows/Fonts/arial.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
++                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()),None)
+     if not font:
+         raise ValueError('خط عربي غير متاح لتصدير PDF')
+     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
+@@ -811,7 +812,8 @@ def range_pdf(rng_snapshot):
+ 
+     font_path = next(
+         (p for p in [Path('C:/Windows/Fonts/arial.ttf'),
+-                     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()), None)
++                     Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
++                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()), None)
+     if not font_path:
+         raise ValueError('خط عربي غير متاح لتصدير PDF')
+     if 'KayanArabic' not in pdfmetrics.getRegisteredFontNames():
+diff --git a/core/fleet_report_design.py b/core/fleet_report_design.py
+index b1b97a1..033060d 100644
+--- a/core/fleet_report_design.py
++++ b/core/fleet_report_design.py
+@@ -167,8 +167,10 @@ def pdf(data):
+     from bidi.algorithm import get_display
+     if not data['vehicles']:
+         raise ValueError('أضف سيارة أولًا لتصدير التقرير')
+-    regular=next((p for p in [Path('C:/Windows/Fonts/DUBAI-REGULAR.TTF'),Path('C:/Windows/Fonts/tahoma.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')] if p.exists()),None)
+-    bold=next((p for p in [Path('C:/Windows/Fonts/DUBAI-BOLD.TTF'),Path('C:/Windows/Fonts/tahomabd.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')] if p.exists()),regular)
++    regular=next((p for p in [Path('C:/Windows/Fonts/DUBAI-REGULAR.TTF'),Path('C:/Windows/Fonts/tahoma.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
++                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Regular.ttf'] if p.exists()),None)
++    bold=next((p for p in [Path('C:/Windows/Fonts/DUBAI-BOLD.TTF'),Path('C:/Windows/Fonts/tahomabd.ttf'),Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
++                     Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Dubai-Bold.ttf'] if p.exists()),regular)
+     if regular is None:raise ValueError('خط عربي غير متاح لتصدير PDF')
+     for name,path in [('FleetRegular',regular),('FleetBold',bold)]:
+         if name not in pdfmetrics.getRegisteredFontNames():pdfmetrics.registerFont(TTFont(name,str(path)))
+diff --git a/tests/test_cloud_pdf.py b/tests/test_cloud_pdf.py
+new file mode 100644
+index 0000000..fa3c8bb
+--- /dev/null
++++ b/tests/test_cloud_pdf.py
+@@ -0,0 +1,24 @@
++from pathlib import Path
++from unittest import TestCase
++from unittest.mock import patch
++
++from core import exports
++
++
++class CloudPdfTests(TestCase):
++    def test_reports_without_system_fonts(self):
++        days = [f'2026-08-{n:02}' for n in range(7, 14)]
++        row = dict(site_id='s', owner='شركة', site='موقع', label='حفار', values=[2]*7)
++        data = dict(days=days, week=days[0], sites=[dict(id='s')], rows=[row],
++                    from_day=days[0], to_day=days[-1])
++        exists = Path.exists
++
++        def available(path):
++            if path.suffix.lower() == '.ttf' and path.parent != exports.LOGO_PATH.parent / 'fonts':
++                return False
++            return exists(path)
++
++        with patch.object(Path, 'exists', available):
++            for period in ('weekly', 'daily'):
++                self.assertTrue(exports.pdf(data, days[-1], site_id='s', period=period).startswith(b'%PDF'))
++            self.assertTrue(exports.range_pdf(data).startswith(b'%PDF'))

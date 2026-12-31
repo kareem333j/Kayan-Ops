@@ -406,9 +406,13 @@ def create_wsgi_app(dsn_or_dir=None, seed=False):
                     )
                     if not rng['rows']:
                         raise ValueError('لا توجد بيانات في النطاق المحدد')
-                    fn_base = (f'قوة-المواقع-{from_day}-إلى-{to_day}'
+                    totals = query.get('summary') == 'contractors'
+                    if totals and fmt != 'pdf':
+                        raise ValueError('طباعة الإجمالي متاحة بصيغة PDF')
+                    fn_base = (f"إجمالي-المقاولين-{from_day}-إلى-{to_day}" if totals else
+                               f'قوة-المواقع-{from_day}-إلى-{to_day}'
                                if not query.get('site') else f'قوة-موقع-{to_day}')
-                    content = exports.range_xlsx(rng) if fmt == 'xlsx' else exports.range_pdf(rng)
+                    content = exports.range_xlsx(rng) if fmt == 'xlsx' else exports.range_report_pdf(rng, totals, query.get('period'))
                     mime = ('application/pdf' if fmt == 'pdf'
                             else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                     return build_response(start_response, content, mime, filename=f'{fn_base}.{fmt}')

@@ -166,6 +166,7 @@
         const canExport = (ss.allow_exports !== false || isAdmin) && hasPerm('sites:export');
         toggle('siteExport', canExport);
         toggle('rangeExport', canExport);
+        toggle('contractorExport', canExport);
         toggle('excel', canExport);
         toggle('pdf', canExport);
         const editWorks = hasPerm('works:write') && (!ss.read_only_mode || isAdmin);

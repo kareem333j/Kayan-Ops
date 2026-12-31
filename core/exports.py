@@ -339,14 +339,14 @@ def _site_heading_font():
     return name
 
 
-def _pdf_arabic(value):
+def _pdf_arabic(value, font='KayanArabic'):
     import arabic_reshaper
     from bidi.algorithm import get_display
     from reportlab.pdfbase import pdfmetrics
     from unicodedata import normalize
 
     shaped = get_display(arabic_reshaper.reshape(str(value)))
-    cmap = pdfmetrics.getFont('KayanArabic').face.charToGlyph
+    cmap = pdfmetrics.getFont(font).face.charToGlyph
     # Dubai stores isolated letters at their base Unicode code points.
     # Preserve contextual forms and every glyph already supported by Arial.
     return ''.join(ch if cmap.get(ord(ch)) else normalize('NFKC', ch)
@@ -812,6 +812,153 @@ def range_xlsx(rng_snapshot):
 
 
 # ─────────────────────────── Range PDF ──────────────────────────────────────
+
+def range_report_pdf(snapshot, totals, period):
+    if not totals:
+        return range_pdf(snapshot)
+    from datetime import date
+    from .domain import week_days
+    weekly = period == 'week'
+    if weekly and snapshot['days'] != [d.isoformat() for d in week_days(date.fromisoformat(snapshot['from_day']))]:
+        raise ValueError('الأسبوع يبدأ الجمعة وينتهي الخميس')
+    return contractor_pdf(snapshot, weekly)
+
+
+def contractor_summary(snapshot):
+    """Sum each assignment separately, preserving site and row order."""
+    sites = []
+    for (_, owner, site), rows in _range_groups(snapshot).items():
+        items = []
+        for row in rows:
+            total = sum(value or 0 for value in row['values'])
+            if total:
+                items.append((row['label'], total))
+        if items:
+            sites.append((' / '.join(filter(None, (owner, site))), items,
+                          sum(total for _, total in items)))
+    if not sites:
+        raise ValueError('لا توجد أعداد مسجلة في الفترة المحددة')
+    return sites
+
+
+def contractor_pdf(snapshot, weekly=False):
+    from datetime import date
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.platypus import Paragraph, Table, TableStyle
+
+    sites = contractor_summary(snapshot)
+    stream = BytesIO()
+    canvas = Canvas(stream, pagesize=A4)
+    width, height = A4
+    margin, bottom = 28, 38
+    usable = width - 2 * margin
+    navy, ink = '#183A52', '#141414'
+    regular, bold = 'KayanDubai', _site_heading_font()
+    if regular not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(regular, str(LOGO_PATH.parent / 'fonts' / 'Dubai-Regular.ttf')))
+
+    def ar(text, font=bold):
+        return _pdf_arabic(text, font)
+
+    def cell(text, font=regular, size=15, color=ink, alignment=2):
+        style = ParagraphStyle('cell', fontName=font, fontSize=size, leading=20,
+                               textColor=HexColor(color), alignment=alignment)
+        return Paragraph(escape(ar(text, font)), style)
+
+    def make_table(name, items, total, summary=False):
+        data = [[cell(name, bold, 17, '#FFFFFF', 1), '', '']]
+        if not summary:
+            data.append([ar('إجمالي الأسبوع' if weekly else 'إجمالي الفترة'),
+                         ar('المقاول / البند'), ar('م')])
+        first = len(data)
+        for index, (label, value) in enumerate(items, 1):
+            data.append([str(value), cell(label), str(index)])
+        data.append([str(total), ar('الإجمالي العام' if summary else 'إجمالي الموقع'), ''])
+        commands = [
+            ('FONTNAME', (0, 0), (-1, -1), bold),
+            ('FONTNAME', (2, first), (2, -2), regular),
+            ('FONTSIZE', (0, 0), (-1, -1), 15),
+            ('LEADING', (0, 0), (-1, -1), 20),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('ALIGN', (1, 1), (1, -1), 'RIGHT'),
+            ('TEXTCOLOR', (0, 1), (-1, -1), HexColor(ink)),
+            ('GRID', (0, 0), (-1, -1), .45, HexColor('#8094AB')),
+            ('SPAN', (0, 0), (-1, 0)),
+            ('BACKGROUND', (0, 0), (-1, 0), HexColor(navy)),
+            ('ROWBACKGROUNDS', (0, first), (-1, -2), [HexColor('#FFFFFF'), HexColor('#F2F5F7')]),
+            ('SPAN', (1, -1), (2, -1)),
+            ('BACKGROUND', (0, -1), (-1, -1), HexColor('#E96619' if summary else '#FCE4A5')),
+            ('NOSPLIT', (0, -2), (-1, -1)),
+        ]
+        if summary:
+            commands.append(('TEXTCOLOR', (0, -1), (-1, -1), HexColor('#FFFFFF')))
+        else:
+            commands.append(('BACKGROUND', (0, 1), (-1, 1), HexColor('#D6E3EB')))
+        return Table(data, colWidths=[124, usable - 171, 47], repeatRows=first,
+                     style=TableStyle(commands))
+
+    # Plan page breaks before drawing so the footer can include the page count.
+    pages = [[]]
+    top = height - 120
+    full = height - 35 - bottom
+    tables = [make_table(*site) for site in sites]
+    tables.append(make_table('ملخص المواقع', [(name, total) for name, _, total in sites],
+                             sum(total for _, _, total in sites), True))
+    for index, table in enumerate(tables):
+        _, size = table.wrapOn(canvas, usable, full)
+        if index == len(sites) or (size > top - bottom and size <= full and pages[-1]):
+            pages.append([])
+            top = height - 35
+        while table is not None:
+            _, size = table.wrapOn(canvas, usable, full)
+            if size <= top - bottom:
+                pages[-1].append((table, top - size))
+                top -= size + 12
+                break
+            parts = table.splitOn(canvas, usable, top - bottom)
+            if parts:
+                part, table = parts
+                pages[-1].append((part, top - part.wrapOn(canvas, usable, full)[1]))
+            elif not pages[-1]:
+                raise ValueError('اسم البند أطول من مساحة صفحة الطباعة')
+            pages.append([])
+            top = height - 35
+
+    title = 'إجمالي المقاولين الأسبوعي' if weekly else 'إجمالي المقاولين خلال الفترة'
+    canvas.setTitle(title)
+    logo = report_logo()
+    start, end = (date.fromisoformat(snapshot[key]).strftime('%d-%m-%Y')
+                  for key in ('from_day', 'to_day'))
+    for number, page in enumerate(pages, 1):
+        if number == 1:
+            if logo:
+                from reportlab.lib.utils import ImageReader
+                canvas.drawImage(ImageReader(logo[0]), margin, height - 102,
+                                 width=112, height=112 / logo[1], mask='auto')
+            canvas.setFillColor(HexColor(navy))
+            canvas.setFont(bold, 22)
+            canvas.drawRightString(width - margin, height - 66, ar(title))
+            canvas.setFont(regular, 14)
+            period = 'الأسبوع' if weekly else 'الفترة'
+            canvas.drawRightString(width - margin, height - 85,
+                                   f"{end} {ar('إلى', regular)} {start} {ar(period + ' من', regular)}")
+            canvas.setStrokeColor(HexColor(navy))
+            canvas.setLineWidth(2)
+            canvas.line(margin, height - 108, width - margin, height - 108)
+        for table, y in page:
+            table.drawOn(canvas, margin, y)
+        canvas.setFont(bold, 8)
+        canvas.drawCentredString(width / 2, 16, f'{number} / {len(pages)}')
+        canvas.showPage()
+    canvas.save()
+    return stream.getvalue()
+
 
 def range_pdf(rng_snapshot):
     """Multi-day range PDF — one table per site, auto-scaled to A3 landscape."""

@@ -203,7 +203,7 @@ function exportSite(siteId=$('site').value){
  form.elements.period.onchange=hint;hint();$('cancelSiteExport').onclick=closeModal;
  form.onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const params=new URLSearchParams({site:form.elements.site.value,day:form.elements.day.value,period:form.elements.period.value});if(await download('/api/export/'+form.elements.format.value+'?'+params))closeModal();}finally{button.disabled=false;}};
 }
-function openRangeExport(){
+function openRangeExport(totals=false){
  if(!state||busy)return;
  if(pending.size){toast('احفظ التعديلات قبل تصدير التقرير.',true);return;}
  // Default: last 7 days ending on current state.day
@@ -211,16 +211,17 @@ function openRangeExport(){
  const startDefault=(()=>{const d=new Date(state.day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-6);return d.toISOString().slice(0,10);})();
  const siteOptions=state.sites.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.owner?' — '+esc(s.owner):''}</option>`).join('');
  const ownerOptions=state.organizations.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
- modal('تصدير تقرير نطاق زمني',`<form id="rangeExportForm"><div class="form-grid">
+ modal(totals?'طباعة إجمالي المقاولين':'تصدير تقرير نطاق زمني',`<form id="rangeExportForm"><div class="form-grid">
+  ${totals?field('الفترة','<select id="totalPeriod" aria-label="الفترة"><option value="week">أسبوع كامل (الجمعة إلى الخميس)</option><option value="range">من يوم إلى يوم</option></select>',true):''}
   ${field('من تاريخ',`<input type="date" name="from" id="rangeFrom" value="${esc(startDefault)}" required aria-label="تاريخ البداية">`)}\
   ${field('إلى تاريخ',`<input type="date" name="to" id="rangeTo" value="${esc(endDefault)}" required aria-label="تاريخ النهاية">`)}\
   ${field('الموقع (اختياري)',`<select name="site" id="rangeSite" aria-label="فلتر الموقع"><option value="">كل المواقع</option>${siteOptions}</select>`)}\
   ${field('الجهة (اختياري)',`<select name="owner" id="rangeOwner" aria-label="فلتر الجهة"><option value="">كل الجهات</option><option value="none">بدون جهة</option>${ownerOptions}</select>`)}\
-  ${field('صيغة الملف',`<select name="format" aria-label="صيغة التقرير"><option value="xlsx">Excel (XLSX)</option><option value="pdf">PDF</option></select>`)}\
+  ${totals?'<input type="hidden" name="format" value="pdf">':field('صيغة الملف',`<select name="format" aria-label="صيغة التقرير" ><option value="xlsx">Excel (XLSX)</option><option value="pdf">PDF</option></select>`)}\
  </div>
  <p class="hint" id="rangeDaysHint" style="margin:6px 0 0;"></p>
  <div class="form-error" id="rangeError" role="alert"></div>
- <div class="form-actions"><button type="button" class="button secondary" id="cancelRange">إلغاء</button><button type="submit" class="button primary" id="submitRange">تنزيل التقرير</button></div>
+ <div class="form-actions"><button type="button" class="button secondary" id="cancelRange">إلغاء</button><button type="submit" class="button primary" id="submitRange">${totals?"فتح PDF للطباعة":"تنزيل التقرير"}</button></div>
 </form>`);
  const updateHint=()=>{
   const f=$('rangeFrom').value,t=$('rangeTo').value;
@@ -228,9 +229,32 @@ function openRangeExport(){
   const days=Math.round((new Date(t)-new Date(f))/86400000)+1;
   if(days<1){$('rangeDaysHint').innerHTML='<span style="color:#c0392b">⚠ تاريخ البداية يجب أن يكون قبل تاريخ النهاية</span>';return;}
   const warn=days>30?` <span style="color:#e67e22">· لتحسين الأداء يُفضّل ≤30 يومًا</span>`:'';
-  $('rangeDaysHint').innerHTML=`<span style="color:#526579">النطاق: <strong>${days}</strong> يوم${warn}</span>`;
+  $('rangeDaysHint').innerHTML=`<span style="color:#526579">النطاق: <strong>${days}</strong> يوم${warn}</span>${totals?'<br>جدول لكل موقع بإجمالي البنود غير الصفرية، ثم ملخص لكل المواقع.':''}`;
  };
- $('rangeFrom').oninput=updateHint;$('rangeTo').oninput=updateHint;updateHint();
+ const start=$('rangeFrom'),end=$('rangeTo');
+ function syncDates(){
+  if(totals && $('totalPeriod').value==='week' && start.valueAsDate){
+   const d=start.valueAsDate;
+   d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+2)%7);
+   start.valueAsDate=d;
+   d.setUTCDate(d.getUTCDate()+6);
+   end.valueAsDate=d;
+  }
+  updateHint();
+ }
+ if(totals){
+  const period=$('totalPeriod');
+  start.value=state.days[0];
+  period.onchange=()=>{
+   end.readOnly=period.value==='week';
+   start.previousElementSibling.textContent=end.readOnly?'اختر أي يوم في الأسبوع':'من تاريخ';
+   syncDates();
+  };
+  period.onchange();
+ }
+ start.onchange=syncDates;
+ start.oninput=end.oninput=updateHint;
+ updateHint();
  // Auto-link owner→site filter
  $('rangeOwner').onchange=()=>{
   const oid=$('rangeOwner').value;
@@ -242,6 +266,7 @@ function openRangeExport(){
  $('cancelRange').onclick=closeModal;
  $('rangeExportForm').onsubmit=async e=>{
   e.preventDefault();const btn=$('submitRange');btn.disabled=true;$('rangeError').textContent='';
+  syncDates();
   const fd=new FormData(e.target);
   const from=fd.get('from'),to=fd.get('to'),site=fd.get('site'),owner=fd.get('owner'),fmt=fd.get('format');
   const days=Math.round((new Date(to)-new Date(from))/86400000)+1;
@@ -250,7 +275,24 @@ function openRangeExport(){
   const params=new URLSearchParams({from,to});
   if(site)params.set('site',site);
   if(owner)params.set('owner',owner);
-  try{if(await download('/api/export/range/'+fmt+'?'+params))closeModal();}
+  const url='/api/export/range/'+fmt+'?'+params;
+  try{
+   if(totals){
+    const preview=window.open('about:blank','_blank');
+    try{
+     const response=await fetch(url+'&summary=contractors&period='+$('totalPeriod').value);
+     if(!response.ok)throw new Error((await response.json()).error);
+     const pdf=URL.createObjectURL(await response.blob());
+     if(preview && !preview.closed)preview.location.replace(pdf);
+     else{
+      const link=document.createElement('a');
+      link.href=pdf;link.download=`إجمالي-المقاولين-${from}-${to}.pdf`;link.click();
+     }
+     setTimeout(()=>URL.revokeObjectURL(pdf),300000);
+     closeModal();
+    }catch(err){preview?.close();throw err;}
+   }else if(await download(url))closeModal();
+  }
   catch(err){$('rangeError').textContent=err.message;}
   finally{btn.disabled=false;}
  };
@@ -274,6 +316,7 @@ $('importFile').onchange=e=>{if(e.target.files[0])importFile(e.target.files[0]);
 $('excel').onclick=()=>exportFile('xlsx');$('pdf').onclick=()=>exportFile('pdf');$('backup').onclick=async()=>{if(!state&&!window.KayanAuth.getState().require_auth)await openSites();await download('/api/backup',true);};
 $('siteExport').onclick=()=>exportSite();
 $('rangeExport').onclick=()=>openRangeExport();
+$('contractorExport').onclick=()=>openRangeExport(true);
 $('restore').onclick=()=>{if(mayLeave())$('restoreFile').click();};
 $('restoreFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||!confirm('استعادة النسخة ستستبدل البيانات الحالية. سيتم حفظ نسخة احتياطية من الحالة الحالية أولًا. هل تريد المتابعة؟'))return;try{await upload(file,'/api/restore');closeModal();await load();toast('تمت استعادة النسخة');}catch(error){toast(error.message,true);}};
 $('navHistory').onclick=async()=>{try{const history=await api('/api/history');modal('آخر التعديلات',history.map(item=>`<article class="history-item"><strong>${esc(item.action)}</strong><br><time>${esc(item.at)}</time><pre>${esc(JSON.stringify(JSON.parse(item.detail),null,2))}</pre></article>`).join('')||'<p>لا توجد تعديلات بعد.</p>');}catch(e){toast(e.message,true);}};
@@ -298,6 +341,7 @@ function buildHome(){
   ]],
   ['التقارير والبيانات',[
    ['siteExport','تصدير تقرير موقع','تقرير يومي أو أسبوعي لموقع محدد'],
+   ['contractorExport','طباعة بالإجمالي','إجمالي المقاولين لأسبوع أو فترة محددة'],
    ['rangeExport','تقرير فترة زمنية','تجميع بيانات المواقع بين تاريخين'],
    ['navImport','استيراد ملف Excel','مراجعة بيانات الملف قبل اعتمادها'],
    ['navHistory','سجل التعديلات','متابعة آخر التغييرات في النظام']
@@ -314,6 +358,7 @@ function buildHome(){
  const svg=body=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
  const icons={
   siteExport:svg('<path d="M14 3H5v18h14V8l-5-5v5h5M12 11v7m-3-3 3 3 3-3"/>'),
+  contractorExport:svg('<path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/>'),
   rangeExport:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 15h10"/>')
  };
  const lock=svg('<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/>');
